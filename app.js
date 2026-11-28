@@ -346,7 +346,7 @@ async function vHome(v) {
   const m = ME.member, p = curPos(), auto = m.mode === "auto";
   const last = CANDLES.length ? CANDLES[CANDLES.length - 1][4] : null, first = CANDLES.length ? (CANDLES.find(c => c[0] >= CANDLES[CANDLES.length - 1][0] - 864e5) || CANDLES[0])[1] : null;
   const chg = last && first ? (last / first - 1) * 100 : 0;
-  const posTxt = p.dir === 1 ? '<span class="pill up up">롱 보유</span>' : p.dir === -1 ? '<span class="pill down down">숏 보유</span>' : '<span class="pill flat">포지션 없음</span>';
+  const posTxt = p.dir === 1 ? '<span class="pill up up">롱 진행</span>' : p.dir === -1 ? '<span class="pill down down">숏 진행</span>' : '<span class="pill flat">포지션 없음</span>';
   const pnl = p.dir && last && p.avg ? (last / p.avg - 1) * 100 * p.dir : null;
   const evs = eventLabels(ME.events).slice(0, 6);
   v.innerHTML = `
@@ -847,7 +847,7 @@ function profitHist(h) {
   let shown = 30;
   const row = t => {
     const side = (t.dir === 1 ? '<span class="pill up">롱</span>' : '<span class="pill down">숏</span>') + (t.bt ? '<span class="btag">과거</span>' : "");
-    const res = t.open ? '<b class="blue">보유 중</b>' : `<b class="num ${t.acct >= 0 ? "up" : "down"}">${t.acct >= 0 ? "+" : ""}${t.acct.toFixed(2)}%</b><span class="num ${t.acct >= 0 ? "up" : "down"}" style="font-size:12px">${sign(usd(t))} USDT</span>`;
+    const res = t.open ? '<b class="blue">진행 중</b>' : `<b class="num ${t.acct >= 0 ? "up" : "down"}">${t.acct >= 0 ? "+" : ""}${t.acct.toFixed(2)}%</b><span class="num ${t.acct >= 0 ? "up" : "down"}" style="font-size:12px">${sign(usd(t))} USDT</span>`;
     const S = t.dir === 1 ? "Long" : "Short";
     let nIn = 0;
     const stepRows = (t.steps || []).map(st => {
