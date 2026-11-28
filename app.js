@@ -4,13 +4,13 @@
 const C = window.TSI_CONFIG;
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, { auth: { flowType: "implicit", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
 const FN = C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/tsi";
-const TERMS_VER = 1;
+const TERMS_VER = 2;
 const BT = { "2026-06": 355, "2026-07": 25, "2026-08": 23, "2026-09": 20, "2026-10": 180, "2026-11": 89.5 };   // 백테스트(가상). 기준 계좌 실제 기록이 없는 달만 채움
 const TERMS = [
   "본인 OKX 계정에서 개발자의 매매 규칙대로 자동 선물 거래를 합니다. 규칙(코드)은 공개되지 않으며 개발자가 바꿀 수 있습니다.",
   "앱은 USDT를 맡아두지 않습니다. 이체·출금은 본인 OKX에서만 합니다.",
-  "자동매매는 한 달 순수익의 10%를 개발자 주소(변경 불가)로 정산합니다. 정산이 확인되기 전에는 자동매매가 다시 켜지지 않으며, 정산 없이 출금하면 이후 자동매매를 이용할 수 없습니다.",
-  "자동매매를 중지하면 중지 시점까지 수익의 10%가 정산금으로 표시됩니다. 투자금을 넣거나 빼도 수익은 OKX 시그널봇 손익으로 자동 계산되어 공개됩니다.",
+  "자동매매는 한 달 순수익에 대해 구간별 수수료(500만원까지 10%, 이후 구간마다 8·7·6·5%)를 개발자 주소(변경 불가)로 정산합니다. 구간 표는 앱 시스템 탭에 공개합니다. 정산이 확인되기 전에는 자동매매가 다시 켜지지 않으며, 정산 없이 출금하면 이후 자동매매를 이용할 수 없습니다.",
+  "자동매매를 중지하면 중지 시점까지 수익에 대한 수수료가 정산금으로 표시됩니다. 투자금을 넣거나 빼도 수익은 OKX 시그널봇 손익으로 자동 계산되어 공개됩니다.",
   "과거 수익률은 백테스트(가상 계산) 결과이며 실제 수익이나 미래 수익을 보장하지 않습니다.",
   "(개인정보) 이름·연락처·이메일·수익·정산 내역이 개발자에게 보이며, 미정산 시 개발자가 전화·문자로 연락할 수 있습니다. 탈퇴하면 삭제합니다.",
   "회원가입에는 구글 로그인과 문자·이메일 인증이 필요합니다. OKX 연결과 수수료 정산은 문자로 확인합니다.",
@@ -195,12 +195,29 @@ function draw() {
   ({ home: vHome, system: vSystem, profit: vProfit, settle: vSettle, my: vMy, admin: vAdmin }[TAB] || vHome)(v);
 }
 async function refresh() {
+  const lastEv = ME?.events?.[0]?.ts;
   try { ME = await api("me"); } catch { return; }
+  if (ME?.events?.[0]?.ts !== lastEv) await loadHist(true);   // 새 알람이 왔으면 거래 기록도 바로 새로
   if (TAB === "home") { await loadCandles(); draw(); }
   else if (TAB === "profit") draw();
 }
-function startPoll() { stopPoll(); poll = setInterval(() => { if (document.visibilityState === "visible" && TAB === "home") refresh(); }, 20000); }
-function stopPoll() { if (poll) clearInterval(poll); poll = null; }
+let tick = null;
+async function liveTick() {   // 홈 차트: 5초마다 최신 봉만 받아서 차트·가격만 다시 그림 (화면 전체는 안 바꿈)
+  if (document.visibilityState !== "visible" || TAB !== "home" || !CANDLES.length) return;
+  try {
+    const add = (await api("candles", { bar: CH.bar, limit: 2 })).candles || [];
+    if (!add.length) return;
+    const before = CANDLES.length; mergeCandles(add);
+    if (CH.off > 0) CH.off += CANDLES.length - before;
+    drawChart(); chartHead();
+  } catch { /* 다음에 */ }
+}
+function startPoll() {
+  stopPoll();
+  poll = setInterval(() => { if (document.visibilityState === "visible" && TAB === "home") refresh(); }, 20000);
+  tick = setInterval(liveTick, 5000);
+}
+function stopPoll() { if (poll) clearInterval(poll); poll = null; if (tick) clearInterval(tick); tick = null; }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && ME && document.getElementById("view")) refresh(); });
 
 /* ---------- 홈 ---------- */
@@ -232,10 +249,18 @@ function curPos() {   // 서버 포지션이 없으면, 알람 연결 전부터 
 }
 function finishOpen(bt) {   // 과거 기록에서 '보유 중'이던 포지션 → 이후 실제 알람(추매·청산)을 이어 붙여 마무리
   const t = { ...bt, steps: [...bt.steps] }, t0 = new Date(bt.open_ts).getTime();
-  const evs = (HIST?.events || []).filter(e => new Date(e.ts).getTime() > t0 && e.action.endsWith(bt.dir === 1 ? "LONG" : "SHORT"));
+  const evs = (HIST?.events || []).filter(e => new Date(e.ts).getTime() > t0).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  const same = bt.dir === 1 ? "LONG" : "SHORT";
   let left = 1, real = 0, exVal = 0, exQ = 0, avg = t.avg, mf = t.mfrac || 0;
   for (const e of evs) {
     const px = Number(e.price) || 0;
+    if (!e.action.endsWith(same)) {   // 반대 방향 진입 = 보유 포지션은 그 자리에서 전부 청산 (뒤집기)
+      if (e.action.startsWith("ENTER")) {
+        if (px) { real += left * (px / avg - 1) * t.dir; exVal += left * px; exQ += left; }
+        left = 0; t.steps.push({ ts: e.ts, k: "out", px, amt: 100 }); t.open = false; t.close_ts = e.ts; break;
+      }
+      continue;
+    }
     if (e.action.startsWith("ENTER")) {   // 추매: 비중만큼 평단·규모 반영 (잔고 % × 10배)
       const add = Number(e.amount) / 100 * 10 * left;
       if (px && add > 0) { avg = (avg * mf + px * add) / (mf + add); mf += add; }
@@ -257,9 +282,9 @@ function allTrades() {   // 실제 알람 거래 + 그보다 앞선 과거 기�
   const btOpen = bts.find(t => t.mfrac && (BTT || []).some(o => o.open && o.open_ts === t.open_ts));
   // 과거에서 이어진 포지션을 마무리한 알람은 실제 알람 거래에서 뺌 (같은 거래가 두 번 안 보이게)
   const cut = btOpen ? new Date(btOpen.close_ts || 8.64e15).getTime() : 0;
-  const live = (HIST?.trades || []).filter(t => new Date(t.open_ts).getTime() > cut);
+  const live = (HIST?.trades || []).filter(t => new Date(t.open_ts).getTime() >= cut);
   const firstLive = live.length ? new Date(live[live.length - 1].open_ts).getTime() : Infinity;
-  return [...live, ...bts.filter(t => (t.open ? true : new Date(t.close_ts || t.open_ts).getTime() < firstLive))];
+  return [...live, ...bts.filter(t => (t.open || t.mfrac ? true : new Date(t.close_ts || t.open_ts).getTime() <= firstLive))];
 }
 function allEvents() {   // 차트 표시용: 기록 + 최신 알람 합치기
   const m = new Map();
@@ -592,7 +617,7 @@ function openAutoSheet() {
   const bg = sheet(`<div class="warnicon">${ICON.warn}</div>
     <h1>자동매매를 켜기 전에 확인하세요</h1>
     <p class="mute" style="margin:0;font-size:13px;line-height:1.55">켜면 내 OKX 시그널봇으로 알람대로 주문이 나갑니다. 세 가지 모두 체크해야 켤 수 있습니다.</p>
-    <label class="box gold"><input type="checkbox" class="ac"><span>매달 <b class="gold">순수익의 10%</b>를 개발자에게 정산해야 하며, 정산하지 않으면 자동매매가 멈춥니다.</span></label>
+    <label class="box gold"><input type="checkbox" class="ac"><span>매달 <b class="gold">순수익에 대한 구간별 수수료(10%~5%)</b>를 개발자에게 정산해야 하며, 정산하지 않으면 자동매매가 멈춥니다.</span></label>
     <label class="box red"><input type="checkbox" class="ac"><span>선물 거래는 <b class="down">투자금 전부를 잃을 수 있으며</b>, 개발자는 급변하는 코인 시장의 <b class="down">손실에 책임지지 않습니다</b>.</span></label>
     <label class="box"><input type="checkbox" class="ac" style="accent-color:var(--blue)"><span>과거 수익률은 백테스트(가상 계산) 결과이며 미래 수익을 보장하지 않습니다.</span></label>
     <p class="hint" style="margin:0">체크 후 신청하면 개발자 휴대폰으로 신청 문자가 가고, 개발자가 승인하면 자동매매가 켜집니다.</p>
@@ -606,7 +631,7 @@ function openAutoSheet() {
 function openStopSheet() {
   const f = ME.month?.fee_pending || 0;
   const bg = sheet(`<h1>자동매매를 멈출까요?</h1>
-    <p class="mute" style="margin:0;font-size:13px;line-height:1.6">멈추면 지금까지 수익의 10%가 정산금으로 잡혀요${f > 0 ? ` (지금 약 <b class="gold num">${fmt(f)} USDT</b>)` : ""}. 정산해야 다시 켤 수 있어요.<br>들고 있는 포지션은 다음 청산 알람이 오면 규칙대로 닫힙니다.</p>
+    <p class="mute" style="margin:0;font-size:13px;line-height:1.6">멈추면 지금까지 수익에 대한 수수료가 정산금으로 잡혀요${f > 0 ? ` (지금 약 <b class="gold num">${fmt(f)} USDT</b>)` : ""}. 정산해야 다시 켤 수 있어요.<br>들고 있는 포지션은 다음 청산 알람이 오면 규칙대로 닫힙니다.</p>
     <button class="btn primary" id="yes">멈추기</button><button class="btn ghost" id="no">계속 자동매매</button>`);
   bg.querySelector("#no").onclick = () => bg.remove();
   bg.querySelector("#yes").onclick = e => busy(e.currentTarget, async () => {
@@ -724,7 +749,7 @@ function vSystem(v) {
         <li><b>봇 포지션을 손으로 건드리지 마세요.</b> 직접 청산·추가하면 신호와 실제 포지션이 어긋나 다음 신호가 엉뚱하게 들어가요.</li>
         <li><b>포지션이 있는 동안</b> 봇을 멈추거나 레버리지를 바꾸지 마세요.</li>
         <li><b>봇 투자금 = 운용 금액</b>이에요. 늘리거나 줄이면 앱이 반영해요. 출금하면 미정산 상태가 되어 자동매매를 쓸 수 없어요.</li>
-        <li><b>원금 대비 수익의 10%</b>가 매달 수수료예요. 손실이면 수수료가 없어요.</li>
+        <li><b>원금 대비 수익</b>에 매달 <b>구간별 수수료(10%~5%)</b>가 붙어요. 손실이면 수수료가 없어요. 구간 표는 맨 아래에 있어요.</li>
         <li>코인 선물은 <b>손실이 날 수 있어요.</b> 과거 성과가 미래 수익을 보장하지 않으며, 손실 책임은 본인에게 있어요.</li>
       </ol>
     </section>
@@ -732,12 +757,49 @@ function vSystem(v) {
       <h2>💰 수수료 정산은 이렇게 돼요</h2>
       <ol>
         <li><b>수익 기록 (자동)</b> · 매시간 내 OKX 봇의 손익을 읽어 기록해요. 읽기 전용이라 주문·출금은 할 수 없어요.</li>
-        <li><b>월말 마감 (매달 1일 0시)</b> · <b>원금 대비 수익의 10%</b>가 수수료로 잡혀요. 손실이면 수수료가 없고, 자동매매도 멈추지 않고 계속 돌아가요.</li>
+        <li><b>월말 마감 (매달 1일 0시)</b> · <b>원금 대비 수익</b>에 구간별 수수료가 잡혀요. 손실이면 수수료가 없고, 자동매매도 멈추지 않고 계속 돌아가요.</li>
         <li><b>정산 전까지는 쉬어요</b> · 새 진입(추가 진입 포함)은 멈추고, <b>청산 신호는 계속</b> 가서 들고 있던 포지션은 규칙대로 닫혀요. 마지막 청산을 끝으로 쉬는 상태가 돼요.</li>
-        <li><b>정산하는 법 (정산 탭)</b> · 금액과 개발자 주소 확인 → 내 OKX에서 <b>USDT 출금 (네트워크 꼭 TRC20)</b> → 출금 내역의 <b>거래 번호(TXID, 64자리)</b> 붙여넣기 → 문자 인증 → 정산 확인</li>
+        <li><b>정산하는 법 (정산 탭)</b> · 금액과 개발자 UID 확인 → 내 OKX에서 <b>출금 › USDT › "OKX 사용자"</b>로 정확한 금액 보내기 (수수료 0원) → 문자 인증 → 정산 확인</li>
         <li><b>정산하면 바로 다시 시작</b> · 블록체인에서 입금이 확인되는 즉시 자동매매가 켜지고 <b>다음 진입 신호부터</b> 들어가요. 예) 1일 마감 → 3일 정산 → 3일 이후 첫 신호부터 매매</li>
-        <li><b>중간에 빼면</b> · 봇을 멈추거나 투자금을 줄이면 그때까지 수익의 10%가 잡혀요. <b>정산하지 않으면 다시는 자동매매를 쓸 수 없어요.</b></li>
+        <li><b>중간에 빼면</b> · 봇을 멈추거나 투자금을 줄이면 그때까지 수익에 대한 수수료가 잡혀요. <b>정산하지 않으면 다시는 자동매매를 쓸 수 없어요.</b></li>
       </ol>
+    </section>
+    <section class="card sys">
+      <h2>📊 수수료 구간표</h2>
+      <p>한 달 순수익을 구간으로 나눠서 <b>각 구간에 들어간 금액에만</b> 그 비율을 적용해요 (세금 계산과 같은 방식). 수익이 클수록 평균 수수료율이 내려가고, 더 벌었는데 덜 내는 일은 없어요.</p>
+      <table><thead><tr><th>월 순수익 구간</th><th>USDT 기준</th><th>수수료</th></tr></thead><tbody>
+        <tr><td>0 ~ 500만원</td><td class="num">~3,750</td><td class="num">10%</td></tr>
+        <tr><td>500만 ~ 1,000만원</td><td class="num">3,750 ~ 7,500</td><td class="num">8%</td></tr>
+        <tr><td>1,000만 ~ 3,000만원</td><td class="num">7,500 ~ 22,500</td><td class="num">7%</td></tr>
+        <tr><td>3,000만 ~ 5,000만원</td><td class="num">22,500 ~ 37,500</td><td class="num">6%</td></tr>
+        <tr><td>5,000만원 이상</td><td class="num">37,500 ~</td><td class="num">5%</td></tr>
+      </tbody></table>
+      <p style="margin-top:12px"><b>예시</b></p>
+      <table><thead><tr><th>월 순수익</th><th>수수료</th><th>실제 비율</th></tr></thead><tbody>
+        <tr><td>300만원</td><td class="num">30만원</td><td class="num">10%</td></tr>
+        <tr><td>500만원</td><td class="num">50만원</td><td class="num">10%</td></tr>
+        <tr><td>800만원</td><td class="num">74만원</td><td class="num">9.3%</td></tr>
+        <tr><td>1,000만원</td><td class="num">90만원</td><td class="num">9.0%</td></tr>
+        <tr><td>2,000만원</td><td class="num">160만원</td><td class="num">8.0%</td></tr>
+        <tr><td>3,000만원</td><td class="num">230만원</td><td class="num">7.7%</td></tr>
+        <tr><td>5,000만원</td><td class="num">350만원</td><td class="num">7.0%</td></tr>
+        <tr><td>1억원</td><td class="num">600만원</td><td class="num">6.0%</td></tr>
+      </tbody></table>
+      <ul>
+        <li>예) 2,000만원 = 500만×10% + 500만×8% + 1,000만×7% = 50 + 40 + 70 = <b>160만원</b></li>
+        <li>앱은 USDT로 계산해요. 원화 구간은 <b>1 USDT ≈ 1,333원</b> 고정 기준이라 환율이 바뀌어도 USDT 구간은 그대로예요.</li>
+        <li>손실이 난 달은 수수료가 없고, 손실을 회복한 뒤 넘어선 수익부터 다시 계산해요.</li>
+      </ul>
+      <div class="gbox red" style="margin-top:10px;background:rgba(255,93,106,.10);border:1px solid rgba(255,93,106,.4);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.65">
+        <b>⚠️ 정산 규칙: 정확한 금액만 인정</b>
+        <ul style="margin-top:6px">
+          <li><b>실제 수익은 USDT</b>로 계산돼요 (내 OKX 시그널봇 손익 기준).</li>
+          <li><b>수수료도 USDT</b>로, 위 구간표대로 소수 둘째 자리까지 계산돼요. 원화 금액은 이해를 돕는 참고용이에요.</li>
+          <li>정산 탭에 나온 금액과 <b>정확히 같은 금액</b>이 도착해야 정산이 확인되고 자동매매가 다시 가동돼요.</li>
+          <li><b>더 많이 보내도, 덜 보내도 오류</b>가 나요. 이 경우 개발자에게 연락해 입금을 정리한 뒤 정확한 금액으로 다시 보내야 해요.</li>
+          <li>정산은 <b>OKX 내부 이체</b>로 해요: OKX 앱 › 출금 › USDT › <b>"OKX 사용자"</b> › 개발자 UID. <b>수수료 0원</b>이라 보낸 금액 그대로 도착해요.</li>
+        </ul>
+      </div>
     </section>`;
 }
 
@@ -751,9 +813,9 @@ function vProfit(v) {
         <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:8px">
           <div class="row"><span class="mute">시그널봇 투자금</span><span class="num">${fmt(mv.invest)}</span></div>
           <div class="row"><span class="mute">봇 누적 손익</span><span class="num">${sign(mv.total_pnl)}</span></div>
-          <div class="row" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:8px"><b>정산 예정 10%</b><b class="num gold">${fmt(mv.fee_pending)} USDT</b></div>
+          <div class="row" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:8px"><b>정산 예정 수수료</b><b class="num gold">${fmt(mv.fee_pending)} USDT</b></div>
         </div>
-        <p class="hint" style="margin:8px 0 0">순수익 = 이번 달 OKX 시그널봇 손익 변화. 투자금을 넣거나 빼도 손익만 셉니다. 수수료는 원금 대비 수익의 10%이며, 손실이면 없습니다.</p>`
+        <p class="hint" style="margin:8px 0 0">순수익 = 이번 달 OKX 시그널봇 손익 변화. 투자금을 넣거나 빼도 손익만 셉니다. 수수료는 원금 대비 수익에 구간별(10%~5%)로 붙고, 손실이면 없습니다.</p>`
       : `<h2>이번 달 수익</h2><p class="mute" style="font-size:13px;margin:0">내 정보에서 OKX 시그널봇을 연결하면 수익과 정산 금액이 자동으로 계산돼요.</p>`}
     </section>
     <section class="card" id="monthCard"><h2>최근 6개월 월별 수익률</h2><div class="spin"></div></section>
@@ -828,25 +890,32 @@ function vSettle(v) {
       ${dues.map(d => `<div class="row"><span class="mute">${esc(d.label)} · 수익 ${fmt(d.profit)}</span><span class="num">${fmt(d.fee)}</span></div>`).join("")}
       <div class="sub" style="margin-top:6px">자동매매 진입 멈춤 · 정산이 확인되면 ${m.mode === "auto" ? "자동으로 다시 켜짐" : "다시 켤 수 있음"}</div>
     </section>
+    <div class="alert red" role="alert">${ICON.warn}<span><b>정확히 ${total.toFixed(2)} USDT</b>가 도착해야 정산돼요. <b>더 많아도, 적어도 오류</b>가 나고 자동매매가 다시 켜지지 않아요. 수익과 수수료는 모두 USDT로 계산돼요.</span></div>
     <section class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">개발자 정산 주소</h2><span class="sub">🔒 변경 불가</span></div>
-      <div class="addr" style="margin-top:10px"><div class="v"><div class="sub">USDT · ${esc(ME.network)} (트론)</div><div class="num">${esc(ME.dev_addr || "주소 설정 전")}</div></div><button class="iconbtn" id="cp" aria-label="주소 복사">${ICON.copy}</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">OKX로 정산하기</h2><span class="sub">수수료 0원 · 즉시</span></div>
+      <div class="addr" style="margin-top:10px"><div class="v"><div class="sub">받는 사람 · 개발자 OKX UID 🔒</div><div class="num">${esc(ME.dev_uid || "설정 전")}</div></div><button class="iconbtn" id="cp" aria-label="UID 복사">${ICON.copy}</button></div>
+      <div class="addr" style="margin-top:8px"><div class="v"><div class="sub">보낼 금액 (정확히)</div><div class="num gold">${total.toFixed(2)} USDT</div></div><button class="iconbtn" id="cpAmt" aria-label="금액 복사">${ICON.copy}</button></div>
       <ol style="margin:12px 0 0;padding-left:18px;font-size:12.5px;color:var(--soft);line-height:1.75">
-        <li>OKX 앱 › 자산 › 출금 › USDT › 네트워크 <b>TRC20</b> › 위 주소로 <b class="num" style="color:var(--ink)">${fmt(total)} USDT</b> (수수료 빼고 이 금액이 도착하게)</li>
-        <li>출금 내역에서 거래 번호(TXID)를 복사해 아래에 붙여넣기</li></ol>
+        <li>OKX 앱 › <b>자산 › 출금 › USDT</b></li>
+        <li>받는 방법에서 <b>"OKX 사용자"</b>(내부 이체) 선택 → <b>UID</b> 고르고 위 UID 붙여넣기</li>
+        <li>금액에 <b class="num" style="color:var(--ink)">${total.toFixed(2)}</b> 그대로 입력 → 보내기 (수수료 0원이라 그대로 도착)</li>
+        <li>앱으로 돌아와 문자 인증 후 <b>정산 확인</b></li></ol>
+      <p class="hint" style="margin:8px 0 0">"온체인 출금"이 아니라 꼭 <b>OKX 사용자</b>로 보내세요. 블록체인 주소로 보내면 수수료가 빠져 금액이 달라질 수 있어요.</p>
     </section>
     <section class="card" style="display:flex;flex-direction:column;gap:10px">
-      <div class="field"><label for="tx">거래 번호 (TXID)</label><input id="tx" placeholder="64자리 거래 해시" autocomplete="off"></div>
+      <div class="field"><label for="tx">출금 ID <span class="sub">(보통은 비워 두세요 · 같은 금액이 여러 건이라고 나올 때만)</span></label><input id="tx" placeholder="OKX 출금 내역의 출금 ID" autocomplete="off"></div>
       <button class="btn line" id="sms">문자 인증번호 받기 (${esc(m.phone)})</button>
       <div class="field"><label for="cd">문자 인증번호</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
       <button class="btn gold" id="ok">정산 확인 요청</button>
     </section>`
-    : `<section class="card"><h2>정산할 금액이 없어요</h2><p class="mute" style="font-size:13px;margin:0">한 달이 끝나거나 자동매매를 멈추면 순수익의 10%가 여기에 표시돼요.${ME.month ? ` 지금까지 정산 예정 금액은 <b class="gold num">${fmt(ME.month.fee_pending)} USDT</b>입니다.` : ""}</p></section>`}`;
+    : `<section class="card"><h2>정산할 금액이 없어요</h2><p class="mute" style="font-size:13px;margin:0">한 달이 끝나거나 자동매매를 멈추면 순수익에 대한 수수료(구간별 10%~5%)가 여기에 표시돼요.${ME.month ? ` 지금까지 정산 예정 금액은 <b class="gold num">${fmt(ME.month.fee_pending)} USDT</b>입니다.` : ""}</p></section>`}`;
   if (!dues.length) return;
-  document.getElementById("cp").onclick = () => navigator.clipboard.writeText(ME.dev_addr).then(() => toast("주소를 복사했어요"));
+  document.getElementById("cp").onclick = () => navigator.clipboard.writeText(ME.dev_uid || "").then(() => toast("UID를 복사했어요"));
+  document.getElementById("cpAmt").onclick = () => navigator.clipboard.writeText(total.toFixed(2)).then(() => toast(total.toFixed(2) + " 복사했어요"));
   document.getElementById("sms").onclick = e => busy(e.currentTarget, async () => { const r = await api("sms_send", { purpose: "settle" }); toast(r.phone_masked + " 로 보냈어요"); });
   document.getElementById("ok").onclick = e => busy(e.currentTarget, async () => {
-    const r = await api("settle", { txid: document.getElementById("tx").value, code: document.getElementById("cd").value });
+    const v = document.getElementById("tx").value.trim();
+    const r = await api("settle", { ...( /^[0-9a-fA-F]{64}$/.test(v) ? { txid: v } : { wdId: v }), code: document.getElementById("cd").value });
     ME = await api("me"); toast(`${fmt(r.paid)} USDT 정산 확인! ${r.auto_resumed ? "자동매매가 다시 켜졌어요" : ""}`); draw();
   });
 }
@@ -979,7 +1048,7 @@ async function vAdmin(v) {
   const call = ph => ph ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px"><a class="btn line" href="tel:${esc(ph)}" style="text-decoration:none">전화</a><a class="btn line" href="sms:${esc(ph)}" style="text-decoration:none">문자</a></div>` : "";
   const why = { withdraw: "출금 감지", stopped: "자동매매 중지", month_end: "월말 정산" };
   const decide = async (id, decision, btn) => busy(btn, async () => {
-    if (decision === "stop" && !confirm("이 회원의 자동매매를 끌까요? 지금까지 수익의 10%가 정산금으로 잡힙니다")) return;
+    if (decision === "stop" && !confirm("이 회원의 자동매매를 끌까요? 지금까지 수익에 대한 수수료가 정산금으로 잡힙니다")) return;
     await api("admin_decide", { tok: ADMIN.tok, id, decision });
     toast(decision === "approve" ? "승인했어요 · 자동매매가 켜졌어요" : decision === "reject" ? "보류했어요" : "자동매매를 껐어요");
     await loadAdmin();
