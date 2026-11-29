@@ -4,7 +4,7 @@
 const C = window.TSI_CONFIG;
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, { auth: { flowType: "implicit", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
 const FN = C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/tsi";
-const TERMS_VER = 2;
+const TERMS_VER = 3;
 const BT = { "2026-06": 355, "2026-07": 25, "2026-08": 23, "2026-09": 20, "2026-10": 180, "2026-11": 89.5 };   // 백테스트(가상). 기준 계좌 실제 기록이 없는 달만 채움
 const TERMS = [
   "본인 OKX 계정에서 개발자의 매매 규칙대로 자동 선물 거래를 합니다. 규칙(코드)은 공개되지 않으며 개발자가 바꿀 수 있습니다.",
@@ -15,6 +15,7 @@ const TERMS = [
   "(개인정보) 이름·연락처·이메일·수익·정산 내역이 개발자에게 보이며, 미정산 시 개발자가 전화·문자로 연락할 수 있습니다. 탈퇴하면 삭제합니다.",
   "회원가입에는 구글 로그인과 문자·이메일 인증이 필요합니다. OKX 연결과 수수료 정산은 문자로 확인합니다.",
   "선물 거래는 레버리지로 인해 투자금 전부를 잃을 수 있습니다. 거래소·네트워크·서버 장애로 주문이 늦거나 빠질 수 있습니다.",
+  "이 앱의 화면·코드·전략 규칙·거래 기록·데이터는 개발자의 자산입니다. 복제, 모방 제작(AI 등 자동화 도구 이용 포함), 역설계, 재배포, 제3자 제공, 상업적 이용을 금지합니다. 위반 시 즉시 이용이 중지되며 손해배상 등 법적 책임을 질 수 있습니다.",
 ];
 const TERMS_LAST = "개발자는 급변하는 코인 시장에서 발생한 손실에 대해 책임을 지지 못합니다. 동의하십니까?";
 
@@ -346,7 +347,7 @@ async function vHome(v) {
   const m = ME.member, p = curPos(), auto = m.mode === "auto";
   const last = CANDLES.length ? CANDLES[CANDLES.length - 1][4] : null, first = CANDLES.length ? (CANDLES.find(c => c[0] >= CANDLES[CANDLES.length - 1][0] - 864e5) || CANDLES[0])[1] : null;
   const chg = last && first ? (last / first - 1) * 100 : 0;
-  const posTxt = p.dir === 1 ? '<span class="pill up up">롱 진행</span>' : p.dir === -1 ? '<span class="pill down down">숏 진행</span>' : '<span class="pill flat">포지션 없음</span>';
+  const posTxt = p.dir === 1 ? '<span class="pill up up">롱 진행 중</span>' : p.dir === -1 ? '<span class="pill down down">숏 진행 중</span>' : '<span class="pill flat">포지션 없음</span>';
   const pnl = p.dir && last && p.avg ? (last / p.avg - 1) * 100 * p.dir : null;
   const evs = eventLabels(ME.events).slice(0, 6);
   v.innerHTML = `
@@ -391,50 +392,37 @@ async function vHome(v) {
   drawChart();
   if (!HIST || !BTT) Promise.all([loadHist(), loadBtTrades()]).then(() => { if (TAB === "home") { if (!(ME.pos || {}).dir && curPos().dir) vHome(v); else drawChart(); } });
 }
-/* 트뷰 전략과 같은 규칙으로 봉마다 평단·손절·익절·추가진입 자리 계산 (손절선은 가격 따라 움직임) */
-const RULE = { add: [0.5, 1.0, 1.5, 2.0], stop: 3.0, tp1: 2.0, tp2: 2.5, tp: 3.0, t1: 1.0, t1Stop: -0.5, t5N: 5, t5Stop: -1.0,
-  lock: 0.5, meet: 0.1, lock2: 1.5, meet2: 1.0, csN: 4, csUp: 0.2, csDn: 0.2, agM: 0.3 };
-function tradeSeries(tr, cs, barMs) {
-  const steps = tr.steps || [], dir = tr.dir, ins = steps.filter(s => s.k === "in" && s.px);
-  if (!ins.length) return null;
-  // 단계별 무게: 과거 기록은 금액(w), 실제 알람은 '남은 잔고 %'
-  let used = 0;
-  ins.forEach(s => { if (s.w == null) { const pc = (1 - used) * Math.min(100, Number(s.amt) || 20) / 100; s.w = pc; used += pc; } });
-  const e0 = ins[0].px, tOpen = new Date(tr.open_ts).getTime(), tClose = tr.close_ts ? new Date(tr.close_ts).getTime() : Infinity;
-  const out = new Array(cs.length).fill(null);
-  let extHi = null, extLo = null, csSh = 0, csOn = false, entBar = -1;
-  for (let i = 0; i < cs.length; i++) {
-    const c = cs[i], bEnd = c[0] + barMs;
-    if (bEnd <= tOpen) continue;
-    if (c[0] >= tClose) break;
-    const done = steps.filter(s => new Date(s.ts).getTime() < bEnd);
-    const fin = done.filter(s => s.k === "in");
-    if (!fin.length) continue;
-    if (entBar < 0) entBar = i;
-    const W = fin.reduce((a, s) => a + s.w, 0), avg = fin.reduce((a, s) => a + s.px * s.w, 0) / W;
-    const nTp = done.filter(s => s.k === "tp" || s.k === "sl").length, tp1Done = nTp >= 1, tp2Done = nTp >= 2;
-    if (i > entBar) { extHi = extHi == null ? c[2] : Math.max(extHi, c[2]); extLo = extLo == null ? c[3] : Math.min(extLo, c[3]); }
-    const touched = i > entBar && (dir === 1 ? (extHi ?? 0) >= avg * (1 + RULE.t1 / 100) : (extLo ?? Infinity) <= avg * (1 - RULE.t1 / 100));
-    const locked = i > entBar && tp1Done;
-    const bestP = dir === 1 ? ((extHi ?? avg) / avg - 1) * 100 : (1 - (extLo ?? avg) / avg) * 100;
-    const lk = tp2Done ? RULE.lock2 : RULE.lock, mR = tp2Done ? RULE.meet2 : RULE.meet, lockLvl = mR > 0 ? (mR * bestP + lk) / (1 + mR) : lk;
-    let sl = locked ? avg * (1 + dir * lockLvl / 100) : touched ? avg * (1 + dir * RULE.t1Stop / 100) : e0 * (1 - dir * RULE.stop / 100);
-    const pieces = fin.length;
-    if (touched && !locked && pieces >= RULE.t5N) sl = avg * (1 + dir * RULE.t5Stop / 100);
-    if (i > entBar && pieces >= RULE.csN) {   // 추매 다 들어간 뒤: 반대색 캔들은 손절선 당기고, 같은색은 다시 넓힘
-      if (!csOn) csOn = true;
-      else { const bd = (c[4] - c[1]) * dir; if (bd < 0) csSh += -bd * RULE.csUp; else if (bd > 0) csSh = Math.max(0, csSh - bd * RULE.csDn); }
-      if ((sl - avg) * dir < 0 && csSh > 0) sl += dir * csSh;
-    }
-    const adds = [];
-    for (let k = pieces; k <= 4; k++) {
-      const lv = e0 * (1 - dir * RULE.add[k - 1] / 100);
-      const beyond = dir === 1 ? lv <= sl * (1 + RULE.agM / 100) : lv >= sl * (1 - RULE.agM / 100);
-      if (!beyond) adds.push(lv);
-    }
-    out[i] = { avg, sl, tp1: tp1Done ? null : avg * (1 + dir * RULE.tp1 / 100), tp2: tp2Done ? null : avg * (1 + dir * RULE.tp2 / 100), tp: avg * (1 + dir * RULE.tp / 100), adds };
-  }
-  return out;
+/* 차트 선(평단·손절·익절·추매 자리)은 서버가 계산해서 값만 보내줌 */
+const LINES = new Map();   // 거래키 → Map(봉시각 → {avg, sl, tp1, tp2, tp, adds})
+let linesSig = "", linesBusy = false, linesTimer = null;
+const tradeKey = tr => tr.dir + "|" + tr.open_ts;
+function wantLines() { clearTimeout(linesTimer); linesTimer = setTimeout(fetchLines, 250); }
+async function fetchLines() {
+  if (!CANDLES.length || linesBusy) return;
+  const t0 = CANDLES[0][0], t1 = CANDLES[CANDLES.length - 1][0] + BARS[CH.bar];
+  const trs = allTrades().filter(tr => tr.avg && new Date(tr.open_ts).getTime() < t1 && (tr.close_ts ? new Date(tr.close_ts).getTime() : Infinity) > t0);
+  const sig = CH.bar + "|" + CANDLES.length + "|" + CANDLES[CANDLES.length - 1][0] + "|" + trs.map(t => tradeKey(t) + (t.close_ts || "") + (t.steps || []).length).join(",");
+  if (sig === linesSig || !trs.length) return;
+  linesBusy = true;
+  try {
+    const first = Math.min(...trs.map(t => new Date(t.open_ts).getTime())) - BARS[CH.bar];
+    const cs = CANDLES.filter(c => c[0] >= first);
+    const r = await api("lines", { bar: CH.bar, candles: cs, trades: trs.map(t => ({ key: tradeKey(t), dir: t.dir, open_ts: t.open_ts, close_ts: t.close_ts, steps: t.steps })) });
+    LINES.clear();
+    Object.entries(r.series || {}).forEach(([k, rows]) => {
+      const m = new Map();
+      rows.forEach(x => m.set(x[0], { avg: x[1], sl: x[2], tp1: x[3] || null, tp2: x[4] || null, tp: x[5], adds: (x[6] || []).map(v => v || null) }));
+      LINES.set(k, m);
+    });
+    linesSig = sig;
+  } catch { /* 다음에 */ }
+  linesBusy = false;
+  if (TAB === "home") drawChart();
+}
+function tradeSeries(tr, cs) {
+  const m = LINES.get(tradeKey(tr)); if (!m) return null;
+  const out = cs.map(c => m.get(c[0]) || null);
+  return out.some(Boolean) ? out : null;
 }
 function chartHead() {
   const h = document.getElementById("chHead"); if (!h || !CANDLES.length) return;
@@ -462,13 +450,10 @@ function drawChart() {
   const p = curPos(), lines = [], barMs = BARS[CH.bar];
   const tStart = cs.length ? cs[0][0] : 0, tStop = cs.length ? cs[cs.length - 1][0] + barMs : 0;
   const SER = (cs.length ? allTrades() : []).filter(tr => tr.avg && new Date(tr.open_ts).getTime() < tStop && (tr.close_ts ? new Date(tr.close_ts).getTime() : Infinity) > tStart)
-    .map(tr => ({ tr, s: tradeSeries(tr, cs, barMs) })).filter(x => x.s);
+    .map(tr => ({ tr, s: tradeSeries(tr, cs) })).filter(x => x.s);
+  wantLines();
   const hasOpenSer = SER.some(x => x.tr.open);
-  if (p.dir && p.avg && CH.off < 1 && !hasOpenSer) {
-    lines.push({ v: Number(p.avg), c: "#EEF2F6", t: "평단" });
-    if (p.e0) lines.push({ v: Number(p.e0) * (1 - p.dir * 0.03), c: "#FF5D6A", t: "SL", dash: 1 });
-    lines.push({ v: Number(p.avg) * (1 + p.dir * 0.02), c: "#2FD18A", t: "TP", dash: 1 });
-  }
+  if (p.dir && p.avg && CH.off < 1 && !hasOpenSer) lines.push({ v: Number(p.avg), c: "#EEF2F6", t: "평단" });   // 서버 선이 오기 전 잠깐
   let hi = Math.max(...cs.map(c => c[2])), lo = Math.min(...cs.map(c => c[3]));
   lines.forEach(l => { if (l.v < hi * 1.012 && l.v > lo * 0.988) { hi = Math.max(hi, l.v); lo = Math.min(lo, l.v); } });
   // 트뷰처럼: 화면에 보이는 손절·익절·평단선이 다 들어오게 범위 맞춤
