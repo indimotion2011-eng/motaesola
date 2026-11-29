@@ -352,11 +352,11 @@ async function vHome(v) {
   const evs = eventLabels(ME.events).slice(0, 6);
   v.innerHTML = `
     <div class="brand"><span class="bn">모태솔라</span><span class="bs">모두의 태산같은 선물, 솔라나</span></div>
-    ${m.auto_pending ? `<div class="alert blue" role="status"><span>자동매매 <b>신청 완료</b> · 개발자가 승인하면 켜지고 알림이 와요.</span></div>` : ""}
+    ${m.auto_pending ? `<div class="alert blue" role="status"><span>자동매매 <b>이용 승인 요청 완료</b> · 승인되면 알림이 오고, 내 정보에서 OKX를 연결할 수 있어요.</span></div>` : ""}
     ${m.status !== "ok" ? `<div class="alert red" role="alert">${ICON.warn}<span>미정산 수수료가 있어 자동매매 진입이 멈춰 있어요. <a href="#" id="toSettle">정산하러 가기</a></span></div>` : ""}
     <div class="seg" role="group" aria-label="받는 방식">
       <button id="mAlert" class="${auto ? "" : "on"}" aria-pressed="${!auto}">알람만 받기</button>
-      <button id="mAuto" class="${auto ? "on auto" : ""}" aria-pressed="${auto}">자동매매${auto ? " 켜짐" : m.auto_pending ? " 승인 대기" : ""}</button>
+      <button id="mAuto" class="${auto ? "on auto" : ""}" aria-pressed="${auto}">자동매매${auto ? " 켜짐" : m.auto_pending ? " 승인 대기" : !m.auto_ok ? " 🔒" : ""}</button>
     </div>
     <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:flex-end">
@@ -598,20 +598,21 @@ function sheet(html) {
 function openAutoSheet() {
   const m = ME.member;
   if (ME.dues?.length) { toast("미정산 수수료를 먼저 정산해 주세요", true); return go("settle"); }
-  if (!m.okx_signal_set || !m.okx_read_set) { toast("먼저 내 정보에서 OKX 시그널봇을 연결해 주세요", true); return go("my"); }
+  if (!m.auto_ok) { toast(m.auto_pending ? "관리자 승인을 기다리는 중이에요" : "먼저 내 정보에서 관리자에게 이용 승인을 요청해 주세요", !m.auto_pending); return go("my"); }
+  if (!m.okx_signal_set || !m.okx_read_set) { toast("승인됐어요. 내 정보에서 OKX 시그널봇을 연결해 주세요", true); return go("my"); }
   const bg = sheet(`<div class="warnicon">${ICON.warn}</div>
     <h1>자동매매를 켜기 전에 확인하세요</h1>
     <p class="mute" style="margin:0;font-size:13px;line-height:1.55">켜면 내 OKX 시그널봇으로 알람대로 주문이 나갑니다. 세 가지 모두 체크해야 켤 수 있습니다.</p>
     <label class="box gold"><input type="checkbox" class="ac"><span>매달 <b class="gold">순수익에 대한 구간별 수수료(10%~5%)</b>를 개발자에게 정산해야 하며, 정산하지 않으면 자동매매가 멈춥니다.</span></label>
     <label class="box red"><input type="checkbox" class="ac"><span>선물 거래는 <b class="down">투자금 전부를 잃을 수 있으며</b>, 개발자는 급변하는 코인 시장의 <b class="down">손실에 책임지지 않습니다</b>.</span></label>
     <label class="box"><input type="checkbox" class="ac" style="accent-color:var(--blue)"><span>과거 수익률은 백테스트(가상 계산) 결과이며 미래 수익을 보장하지 않습니다.</span></label>
-    <p class="hint" style="margin:0">체크 후 신청하면 개발자 휴대폰으로 신청 문자가 가고, 개발자가 승인하면 자동매매가 켜집니다.</p>
-    <button class="btn up" id="on" disabled style="background:var(--up);color:#04140C">모두 확인하고 자동매매 신청</button>
+    <p class="hint" style="margin:0">이용 승인을 받은 상태라 체크 후 누르면 바로 켜지고, 다음 진입 신호부터 주문이 나가요.</p>
+    <button class="btn up" id="on" disabled style="background:var(--up);color:#04140C">모두 확인하고 자동매매 켜기</button>
     <button class="btn ghost" id="no">알람만 계속 받기</button>`);
   const cks = [...bg.querySelectorAll(".ac")], on = bg.querySelector("#on");
   cks.forEach(c => c.onchange = () => on.disabled = !cks.every(x => x.checked));
   bg.querySelector("#no").onclick = () => bg.remove();
-  on.onclick = () => busy(on, async () => { await api("auto_on", { checks: [1, 1, 1] }); bg.remove(); ME = await api("me"); toast("신청했어요. 개발자가 승인하면 켜져요"); draw(); });
+  on.onclick = () => busy(on, async () => { const r = await api("auto_on", { checks: [1, 1, 1] }); bg.remove(); ME = await api("me"); toast(r.on ? "자동매매를 켰어요" : "신청했어요. 개발자가 승인하면 켜져요"); draw(); });
 }
 function openStopSheet() {
   const f = ME.month?.fee_pending || 0;
@@ -920,12 +921,16 @@ function vMy(v) {
     <section class="card"><div style="font-size:16px;font-weight:700">${esc(m.name || "회원")}</div><div class="sub">${esc(m.email)} · ${esc(m.phone)}</div>
       <div style="margin-top:8px">${done(true, "구글 로그인")}${done(m.email_ok, "이메일 (구글 확인)")}${done(m.phone_ok, "휴대폰 문자")}${done(m.okx_signal_set && m.okx_read_set, "OKX 시그널봇 연결")}</div></section>
     <section class="card" style="display:flex;flex-direction:column;gap:10px">
+      ${m.auto_ok ? `<div class="appr ok"><b>✅ 자동매매 이용 승인됨</b><span>아래 유의사항을 읽고 OKX 키 4가지를 넣어 연결하세요.</span></div>`
+        : m.auto_pending ? `<div class="appr wait"><b>⏳ 관리자 승인 대기 중</b><span>승인되면 알림이 오고, 아래 키 입력칸이 열려요. 승인 전에는 OKX에서 키를 만들지 않아도 돼요.</span></div>`
+        : `<div class="appr req"><b>1단계 · 관리자에게 이용 승인 요청</b><span>먼저 승인을 받아야 키 입력칸이 열려요. 승인 전에 OKX 키를 만들 필요는 없어요.</span><button class="btn gold" id="useReq">관리자에게 승인 요청</button></div>`}
       <h2 style="margin:0">OKX 시그널봇 연결 시 유의사항</h2>
       <div class="okxguide sys">
         <div class="gbox"><b>💻 PC에서 하는 걸 추천해요</b>
           <p>키 4가지를 OKX에서 만들어 옮겨 넣어야 해서, 휴대폰보다 <b>PC에서 창 두 개를 띄워 놓고</b> 하는 게 훨씬 편하고 실수가 적어요.</p></div>
         <div class="gbox"><b>✅ 순서</b>
           <ol>
+            <li>위에서 <b>관리자 이용 승인</b> 받기 (승인되면 키 입력칸이 열려요)</li>
             <li>OKX에 <b>70 USDT 이상</b> 입금</li>
             <li>시그널을 만들고 <b>봇 실행</b> (레버리지 <b>10배, 교차 마진</b>)</li>
             <li><b>API 키</b> 만들기 — 권한 <b>읽기(Read)만</b>, IP 비우기, 패스프레이즈 직접 정하기</li>
@@ -953,7 +958,8 @@ function vMy(v) {
             <li>이미 트레이딩뷰 등 다른 곳에 연결된 시그널은 쓰지 마세요 → 주문이 2번 나가요.</li>
           </ul></div>
       </div>
-      <h2 style="margin:6px 0 0">OKX 시그널봇 ${m.okx_signal_set ? "다시 " : ""}연결</h2>
+      <h2 style="margin:6px 0 0">OKX 시그널봇 ${m.okx_signal_set ? "다시 " : ""}연결${m.auto_ok ? "" : ' <span class="sub">· 승인 후 열려요 🔒</span>'}</h2>
+      <fieldset id="okxForm" class="okxform" ${m.auto_ok ? "" : "disabled"} style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:10px">
       ${helpField("tk", "signalToken", "text", `<b>복사할 곳:</b> OKX 시그널 <b>Settings</b> 창 › <b>2. Input your alert message</b> 상자 › 아래로 내리면 나오는 <code>"signalToken": "<b>이 글자</b>"</code><br>
         → 따옴표 <b>안의 글자만</b> 복사해서 여기에 붙여넣기<br>
         <span class="sub">가는 길: OKX › 트레이딩 봇 › 시그널 봇 › Add custom signal(시그널 만들기) → 그 시그널로 Create bot(봇 실행) → 시그널 카드의 Settings</span><br>
@@ -972,6 +978,7 @@ function vMy(v) {
       <button class="btn line" id="sms">문자 인증번호 받기</button>
       <div class="field"><label for="cd">문자 인증번호</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
       <button class="btn blue" id="save">연결하기</button>
+      </fieldset>
       <p class="hint" style="margin:0">키는 암호화해서 서버에만 저장되고 화면에 다시 보이지 않아요. 읽기 전용이라 이 키로는 주문·출금을 할 수 없어요.</p>
     </section>
     <section class="card" style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0">알림</h2><div id="pushBox"></div><button class="btn line" id="pt">알림 시험 보내기</button></section>
@@ -982,6 +989,10 @@ function vMy(v) {
     const box = document.getElementById("h_" + b.dataset.help); const open = box.classList.toggle("hide") === false;
     b.setAttribute("aria-expanded", String(open)); b.textContent = open ? "닫기" : "어디 있나요?";
   });
+  document.getElementById("useReq")?.addEventListener("click", e => busy(e.currentTarget, async () => {
+    const r = await api("use_req"); ME = await api("me");
+    toast(r.approved ? "이미 승인돼 있어요" : "승인 요청을 보냈어요. 승인되면 알림이 와요"); vMy(v);
+  }));
   document.getElementById("sms").onclick = e => busy(e.currentTarget, async () => { const r = await api("sms_send", { purpose: "okx" }); toast(r.phone_masked + " 로 보냈어요"); });
   document.getElementById("save").onclick = e => busy(e.currentTarget, async () => {
     const r = await api("set_okx", { token: tk.value, key: ak.value, secret: document.getElementById("as").value, pass: ap.value, code: cd.value });
@@ -1035,7 +1046,7 @@ async function vAdmin(v) {
   const decide = async (id, decision, btn) => busy(btn, async () => {
     if (decision === "stop" && !confirm("이 회원의 자동매매를 끌까요? 지금까지 수익에 대한 수수료가 정산금으로 잡힙니다")) return;
     await api("admin_decide", { tok: ADMIN.tok, id, decision });
-    toast(decision === "approve" ? "승인했어요 · 자동매매가 켜졌어요" : decision === "reject" ? "보류했어요" : "자동매매를 껐어요");
+    toast(decision === "approve" ? "승인했어요 · 회원이 OKX를 연결할 수 있어요" : decision === "reject" ? "보류했어요" : "자동매매를 껐어요");
     await loadAdmin();
   });
   if (ADMIN_TAB === "req") {

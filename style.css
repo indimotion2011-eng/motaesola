@@ -181,3 +181,13 @@ nav.tabs button.on{color:var(--ink);font-weight:700}
 .bar.neg div{background:#F6A9B9}.bar.neg span{color:#F6A9B9}
 .barx small{display:block;font-size:9.5px;color:#8A94A3;margin-top:2px}.barx small.rl{color:#2FD18A}
 .blegend i.pos{background:#A3E36B}.blegend i.full{background:#14964F}.blegend i.neg{background:#F6A9B9}
+
+/* 자동매매 이용 승인 단계 */
+.appr{display:flex;flex-direction:column;gap:6px;border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.55;border:1px solid var(--line);background:var(--deep)}
+.appr b{font-size:14px}
+.appr.req{border-color:rgba(245,185,74,.5);background:rgba(245,185,74,.08)}
+.appr.req .btn{margin-top:6px}
+.appr.wait{border-color:rgba(108,140,255,.5);background:rgba(108,140,255,.08)}
+.appr.ok{border-color:rgba(47,209,138,.45);background:rgba(47,209,138,.08)}
+fieldset.okxform[disabled]{opacity:.45}
+fieldset.okxform[disabled] input{cursor:not-allowed}
