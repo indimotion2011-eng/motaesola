@@ -12,7 +12,7 @@ a{color:var(--blueTxt)}
 .num{font-family:Inter,'Noto Sans KR',sans-serif;font-variant-numeric:tabular-nums}
 .hide{display:none!important}
 .mute{color:var(--mute)} .up{color:var(--up)} .down{color:var(--downTxt)} .gold{color:var(--gold)}
-.view{flex:1;padding:20px 20px 110px;display:flex;flex-direction:column;gap:12px}
+.view{flex:1;padding:calc(20px + env(safe-area-inset-top)) 20px 110px;display:flex;flex-direction:column;gap:12px}
 .head{display:flex;align-items:center;justify-content:space-between}
 .head h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.3px}
 .sub{font-size:12px;color:var(--mute)}
@@ -90,7 +90,7 @@ nav.tabs button.on{color:var(--ink);font-weight:700}
 .pindots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line2)} .pindots i.on{background:var(--ink);border-color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-size:13.5px;font-weight:600;z-index:40;max-width:88%;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.4)}
 .toast.err{background:var(--down);color:#fff}
-.login{flex:1;padding:24px 22px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.login{flex:1;padding:calc(24px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 .login h1{margin:14px 0 0;font-size:24px;font-weight:700;letter-spacing:-.4px;line-height:1.35}
 .qr{background:#fff;border-radius:14px;padding:10px;width:200px;height:200px;margin:0 auto}
 .qr img{width:100%;height:100%}
@@ -191,3 +191,6 @@ nav.tabs button.on{color:var(--ink);font-weight:700}
 .appr.ok{border-color:rgba(47,209,138,.45);background:rgba(47,209,138,.08)}
 fieldset.okxform[disabled]{opacity:.45}
 fieldset.okxform[disabled] input{cursor:not-allowed}
+
+/* 아이폰 상단(시계·배터리) 영역: 내용이 밑으로 지나가도 가려지고, 버튼이 겹치지 않게 */
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:20;pointer-events:none}
