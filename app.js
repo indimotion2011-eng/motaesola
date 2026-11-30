@@ -5,7 +5,7 @@ const C = window.TSI_CONFIG;
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, { auth: { flowType: "implicit", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
 const FN = C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/tsi";
 const TERMS_VER = 3;
-const BT = { "2026-06": 355, "2026-07": 25, "2026-08": 23, "2026-09": 20, "2026-10": 180, "2026-11": 56.4 };   // 백테스트(가상). 기준 계좌 실제 기록이 없는 달만 채움
+const BT = { "2026-06": 355, "2026-07": 25, "2026-08": 23, "2026-09": 20, "2026-10": 180, "2026-11": 116.4 };   // 백테스트(가상). 기준 계좌 실제 기록이 없는 달만 채움
 const TERMS = [
   "본인 OKX 계정에서 개발자의 매매 규칙대로 자동 선물 거래를 합니다. 규칙(코드)은 공개되지 않으며 개발자가 바꿀 수 있습니다.",
   "앱은 USDT를 맡아두지 않습니다. 이체·출금은 본인 OKX에서만 합니다.",
