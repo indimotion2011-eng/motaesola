@@ -1,6 +1,6 @@
 // 앱 껍데기 캐시 + 푸시 알림 (버전을 올리면 휴대폰이 새 앱을 받음)
-const CACHE = "motae-v44";
-const SHELL = ["./", "index.html", "style.css?v=44", "app.js?v=44", "config.js?v=44", "manifest.webmanifest", "icons/icon-192.png"];
+const CACHE = "motae-v45";
+const SHELL = ["./", "index.html", "style.css?v=45", "app.js?v=45", "config.js?v=45", "manifest.webmanifest", "icons/icon-192.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -11,7 +11,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return;   // 서버·OKX 요청은 그대로
-  e.respondWith(fetch(e.request).then(r => {
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).then(r => {   // 브라우저 10분 캐시 무시하고 서버에 새 버전 확인
     const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r;
   }).catch(() => caches.match(e.request)));
 });

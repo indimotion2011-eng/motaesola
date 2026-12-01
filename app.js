@@ -74,7 +74,11 @@ if (IS_KAKAO) location.href = "kakaotalk://web/openExternal?url=" + encodeURICom
 
 /* ---------- 시작 ---------- */
 async function boot() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) {
+    const hadCtl = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtl && !reloaded) { reloaded = true; location.reload(); } });   // 새 버전 올라가면 자동 새로고침
+    navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
+  }
   // 구글에서 돌아올 때 오류가 붙어 오면 그대로 보여 줌 (반복 로그인 방지)
   const q = new URLSearchParams(location.search + "&" + location.hash.replace(/^#/, ""));
   const oauthErr = q.get("error_description") || q.get("error");
