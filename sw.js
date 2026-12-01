@@ -1,6 +1,6 @@
 // 앱 껍데기 캐시 + 푸시 알림 (버전을 올리면 휴대폰이 새 앱을 받음)
-const CACHE = "motae-v46";
-const SHELL = ["./", "index.html", "style.css?v=46", "app.js?v=46", "config.js?v=46", "manifest.webmanifest", "icons/icon-192.png"];
+const CACHE = "motae-v47";
+const SHELL = ["./", "index.html", "style.css?v=47", "app.js?v=47", "config.js?v=47", "manifest.webmanifest", "icons/icon-192.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
