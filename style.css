@@ -197,7 +197,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 
 /* 올해 1월~지금: 최대 12칸 */
 .bars,.barx{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}
-.bar span{font-size:8.5px;letter-spacing:-.3px;white-space:nowrap}
+.bar span{font-size:7.5px;letter-spacing:-.4px;white-space:nowrap}
 .bar div{max-width:20px}
 .barx{font-size:9.5px;letter-spacing:-.3px}
 .barx small{font-size:8px}
