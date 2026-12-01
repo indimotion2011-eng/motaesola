@@ -384,7 +384,7 @@ async function vHome(v) {
     <div id="pushBox"></div>
     <section style="margin-top:4px">
       <h2 style="margin:0 0 6px;font-size:15px">최근 알람</h2>
-      ${evs.length ? evs.map(e => `<div class="ev"><span class="ic ${e.cls}">${e.tag}</span><div class="t"><b>${esc(e.t)}</b><span class="num">${e.price ? Number(e.price).toFixed(2) : ""}${e.action.startsWith("ENTER") ? " · 잔고 " + Math.round(e.amount) + "%" : ""}</span></div><span class="num sub">${kstTime(e.ts)}</span></div>`).join("") : '<p class="mute" style="font-size:13px">아직 받은 알람이 없어요.</p>'}
+      ${evs.length ? evs.map(e => `<div class="ev"><span class="ic ${e.cls}">${e.tag}</span><div class="t"><b>${esc(e.t)}</b><span class="num">${e.price ? Number(e.price).toFixed(2) : ""}${e.action.startsWith("ENTER") ? " · 잔고 " + Math.round(e.amount) + "% × 10배 (약 " + Math.round(e.amount) * 10 + "%)" : ""}</span></div><span class="num sub">${kstTime(e.ts)}</span></div>`).join("") : '<p class="mute" style="font-size:13px">아직 받은 알람이 없어요.</p>'}
     </section>
     <p class="hint">차트 선은 받은 알람으로 계산한 참고값이에요. 실제 손절·익절은 전략 규칙대로 알람이 옵니다.</p>`;
   document.getElementById("toSettle")?.addEventListener("click", e => { e.preventDefault(); go("settle"); });
