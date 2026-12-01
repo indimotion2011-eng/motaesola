@@ -194,3 +194,10 @@ fieldset.okxform[disabled] input{cursor:not-allowed}
 
 /* 아이폰 상단(시계·배터리) 영역: 내용이 밑으로 지나가도 가려지고, 버튼이 겹치지 않게 */
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:20;pointer-events:none}
+
+/* 올해 1월~지금: 최대 12칸 */
+.bars,.barx{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}
+.bar span{font-size:8.5px;letter-spacing:-.3px;white-space:nowrap}
+.bar div{max-width:20px}
+.barx{font-size:9.5px;letter-spacing:-.3px}
+.barx small{font-size:8px}

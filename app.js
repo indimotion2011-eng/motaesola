@@ -5,7 +5,7 @@ const C = window.TSI_CONFIG;
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, { auth: { flowType: "implicit", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
 const FN = C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/tsi";
 const TERMS_VER = 3;
-const BT = { "2026-06": 355, "2026-07": 25, "2026-08": 23, "2026-09": 20, "2026-10": 180, "2026-11": 116.4 };   // 백테스트(가상). 기준 계좌 실제 기록이 없는 달만 채움
+const BT = { "2026-01": 101.5, "2026-02": 117.3, "2026-03": 100.9, "2026-04": 67.6, "2026-05": 8.6, "2026-06": 355, "2026-07": 25, "2026-08": 23, "2026-09": 20, "2026-10": 180, "2026-11": 116.4 };   // 백테스트(가상). 기준 계좌 실제 기록이 없는 달만 채움
 const TERMS = [
   "본인 OKX 계정에서 개발자의 매매 규칙대로 자동 선물 거래를 합니다. 규칙(코드)은 공개되지 않으며 개발자가 바꿀 수 있습니다.",
   "앱은 USDT를 맡아두지 않습니다. 이체·출금은 본인 OKX에서만 합니다.",
@@ -807,25 +807,26 @@ function vProfit(v) {
         <p class="hint" style="margin:8px 0 0">순수익 = 이번 달 OKX 시그널봇 손익 변화. 투자금을 넣거나 빼도 손익만 셉니다. 수수료는 원금 대비 수익에 구간별(10%~5%)로 붙고, 손실이면 없습니다.</p>`
       : `<h2>이번 달 수익</h2><p class="mute" style="font-size:13px;margin:0">내 정보에서 OKX 시그널봇을 연결하면 수익과 정산 금액이 자동으로 계산돼요.</p>`}
     </section>
-    <section class="card" id="monthCard"><h2>최근 6개월 월별 수익률</h2><div class="spin"></div></section>
+    <section class="card" id="monthCard"><h2>최근 12개월 월별 수익률</h2><div class="spin"></div></section>
     <section class="card" id="tradeCard"><h2>거래 내역</h2><div class="spin"></div></section>`;
   Promise.all([loadHist(true), loadBtTrades()]).then(([h]) => { if (TAB === "profit") profitHist(h); });
 }
 function profitHist(h) {
   const mc = document.getElementById("monthCard"), tc = document.getElementById("tradeCard"); if (!mc || !tc) return;
   // 월별: 기준 계좌 실제 기록 우선, 없으면 백테스트
-  const months = (h?.monthly?.length ? h.monthly : lastMonths()).map(x => x.pct != null ? { ...x, src: "real" } : BT[x.month] != null ? { month: x.month, pct: BT[x.month], src: "bt" } : { month: x.month, pct: null, src: "none" });
+  const realBy = {}; (h?.monthly || []).forEach(x => { if (x.pct != null) realBy[x.month] = x; });
+  const months = yearMonths().map(x => realBy[x.month] || x).map(x => x.pct != null ? { ...x, src: "real" } : BT[x.month] != null ? { month: x.month, pct: BT[x.month], src: "bt" } : { month: x.month, pct: null, src: "none" });
   const hasReal = months.some(x => x.src === "real"), hasBt = months.some(x => x.src === "bt");
   // 막대 높이: 맨 위 = 100%. 20%면 1/5 높이, 100% 이상은 꽉 차고 진한 녹색
   const H = 120, hOf = v => Math.max(4, Math.round(Math.min(100, Math.abs(v)) / 100 * H));
   const cls = v => v >= 100 ? "full" : v >= 0 ? "pos" : "neg";
-  mc.innerHTML = `<h2>최근 6개월 월별 수익률</h2>
+  mc.innerHTML = `<h2>최근 12개월 월별 수익률</h2>
     <div class="bars">${months.map(x => x.pct == null ? `<div class="bar none"><span>—</span><div style="height:4px"></div></div>`
-      : `<div class="bar ${cls(x.pct)} ${x.src}"><span class="num">${x.pct >= 0 ? "+" : ""}${Math.round(x.pct * 10) / 10}%</span><div style="height:${hOf(x.pct)}px"></div></div>`).join("")}</div>
-    <div class="barx">${months.map(x => `<span>${Number(x.month.slice(5))}월${x.partial ? "*" : ""}${x.src === "bt" ? "<small>백테스트</small>" : x.src === "real" ? "<small class=\"rl\">실제</small>" : ""}</span>`).join("")}</div>
+      : `<div class="bar ${cls(x.pct)} ${x.src}"><span class="num">${x.pct >= 0 ? "+" : ""}${Math.abs(x.pct) >= 10 ? Math.round(x.pct) : Math.round(x.pct * 10) / 10}%</span><div style="height:${hOf(x.pct)}px"></div></div>`).join("")}</div>
+    <div class="barx">${months.map(x => `<span>${Number(x.month.slice(5))}월${x.partial ? "*" : ""}${x.src === "bt" ? "<small>가상</small>" : x.src === "real" ? "<small class=\"rl\">실제</small>" : ""}</span>`).join("")}</div>
     <div class="blegend"><span><i class="pos"></i>0~100%</span><span><i class="full"></i>100% 이상</span><span><i class="neg"></i>손실</span></div>
 
-    <p class="hint" style="margin:8px 0 0">실제 = 개발자 본인 OKX 시그널봇의 월별 손익 ÷ 투자금. 같은 알람을 받는 계좌라 회원 결과와 거의 같아요. ${months.some(x => x.partial) ? "* 표시는 그달 중간부터 기록된 달이에요. " : ""}백테스트는 가상 계산이라 실제 수익은 낮을 수 있고 손실이 날 수 있어요.</p>`;
+    <p class="hint" style="margin:8px 0 0">실제 = 개발자 본인 OKX 시그널봇의 월별 손익 ÷ 투자금. 같은 알람을 받는 계좌라 회원 결과와 거의 같아요. ${months.some(x => x.partial) ? "* 표시는 그달 중간부터 기록된 달이에요. " : ""}가상 = 백테스트(지금 지표 설정으로 계산한 값)라 실제 수익은 낮을 수 있고 손실이 날 수 있어요.</p>`;
   // 거래 내역
   const since = Date.now() - 30 * 864e5;   // 지금부터 최근 30일만
   const tr = allTrades().filter(t => t.open || new Date(t.close_ts || t.open_ts).getTime() >= since);
@@ -864,6 +865,7 @@ function profitHist(h) {
   };
   draw();
 }
+function yearMonths() { const out = []; const d = new Date(Date.now() + 9 * 3600e3); for (let i = 11; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push({ month: x.toISOString().slice(0, 7), pct: null }); } return out; }
 function lastMonths() { const out = []; const d = new Date(Date.now() + 9 * 3600e3); for (let i = 5; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push({ month: x.toISOString().slice(0, 7), pct: null }); } return out; }
 function tTime(ts) { const d = new Date(new Date(ts).getTime() + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; }
 
