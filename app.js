@@ -5,7 +5,7 @@ const C = window.TSI_CONFIG;
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, { auth: { flowType: "implicit", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
 const FN = C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/tsi";
 const TERMS_VER = 3;
-const BT = { "2025-12": 8.3, "2026-01": 145.0, "2026-02": 111.6, "2026-03": 108.6, "2026-04": 63.9, "2026-05": 27.6, "2026-06": 359.7, "2026-07": 50.1, "2026-08": 21.7, "2026-09": 0.4, "2026-10": 209.4, "2026-11": 426.3 };   // 백테스트(가상). 기준 계좌 실제 기록이 없는 달만 채움
+const BT = { "2025-12": 23.2, "2026-01": 102.2, "2026-02": 86.7, "2026-03": 86.1, "2026-04": 61.3, "2026-05": 17.6, "2026-06": 172.1, "2026-07": 41.4, "2026-08": 33.4, "2026-09": 11.4, "2026-10": 130.5, "2026-11": 205.7 };   // 엔진 백테스트, 거래별 수익률 단순 합계 (복리 아님)   // 백테스트(가상). 기준 계좌 실제 기록이 없는 달만 채움
 const TERMS = [
   "본인 OKX 계정에서 개발자의 매매 규칙대로 자동 선물 거래를 합니다. 규칙(코드)은 공개되지 않으며 개발자가 바꿀 수 있습니다.",
   "앱은 USDT를 맡아두지 않습니다. 이체·출금은 본인 OKX에서만 합니다.",
@@ -831,7 +831,7 @@ function profitHist(h) {
     <div class="barx">${months.map(x => `<span>${Number(x.month.slice(5))}월${x.partial ? "*" : ""}${x.src === "bt" ? "<small>가상</small>" : x.src === "real" ? "<small class=\"rl\">실제</small>" : ""}</span>`).join("")}</div>
     <div class="blegend"><span><i class="pos"></i>0~100%</span><span><i class="full"></i>100% 이상</span><span><i class="neg"></i>손실</span></div>
 
-    <p class="hint" style="margin:8px 0 0">실제 = 개발자 본인 OKX 시그널봇의 월별 손익 ÷ 투자금. 같은 알람을 받는 계좌라 회원 결과와 거의 같아요. ${months.some(x => x.partial) ? "* 표시는 그달 중간부터 기록된 달이에요. " : ""}가상 = 백테스트(지금 지표 설정으로 계산한 값)라 실제 수익은 낮을 수 있고 손실이 날 수 있어요.</p>`;
+    <p class="hint" style="margin:8px 0 0">실제 = 개발자 본인 OKX 시그널봇의 월별 손익 ÷ 투자금. 같은 알람을 받는 계좌라 회원 결과와 거의 같아요. ${months.some(x => x.partial) ? "* 표시는 그달 중간부터 기록된 달이에요. " : ""}가상 = 백테스트(지금 지표 설정으로 계산한 값)예요. 거래 내역의 30일 합계처럼 <b>거래별 수익률을 그냥 더한 값</b>(복리 아님)이라 서로 비교할 수 있어요. 실제 수익은 낮을 수 있고 손실이 날 수 있어요.</p>`;
   // 거래 내역
   const since = Date.now() - 30 * 864e5;   // 지금부터 최근 30일만
   const tr = allTrades().filter(t => t.open || new Date(t.close_ts || t.open_ts).getTime() >= since);
