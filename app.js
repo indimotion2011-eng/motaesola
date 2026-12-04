@@ -5,7 +5,7 @@ const C = window.TSI_CONFIG;
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, { auth: { flowType: "implicit", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
 const FN = C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/tsi";
 const TERMS_VER = 3;
-const BT = { "2025-12": 16.8, "2026-01": 73.9, "2026-02": 62.7, "2026-03": 62.2, "2026-04": 44.3, "2026-05": 12.7, "2026-06": 124.4, "2026-07": 29.9, "2026-08": 24.1, "2026-09": 8.2, "2026-10": 94.3, "2026-11": 148.7 };   // 엔진 백테스트 단순 합계 × 0.72 (같은 기간 11/9~11/26 트뷰 78.5% ÷ 엔진 108.6%로 보정)
+const BT = { "2025-12": 21.3, "2026-01": 74.7, "2026-02": 62.4, "2026-03": 63.1, "2026-04": 39.0, "2026-05": 18.0, "2026-06": 108.1, "2026-07": 29.8, "2026-08": 24.0, "2026-09": 9.3, "2026-10": 94.0, "2026-11": 156.4 };   // 엔진 백테스트 단순 합계 × 0.72 (같은 기간 11/9~11/26 트뷰 78.5% ÷ 엔진 108.6%로 보정)
 const TERMS = [
   "본인 OKX 계정에서 개발자의 매매 규칙대로 자동 선물 거래를 합니다. 규칙(코드)은 공개되지 않으며 개발자가 바꿀 수 있습니다.",
   "앱은 USDT를 맡아두지 않습니다. 이체·출금은 본인 OKX에서만 합니다.",
@@ -276,7 +276,7 @@ function finishOpen(bt) {   // 과거 기록에서 '보유 중'이던 포지션 
       const p = Math.min(100, Number(e.amount) || 100) / 100, sold = left * p;
       if (px) { real += sold * (px / avg - 1) * t.dir; exVal += sold * px; exQ += sold; }
       left -= sold;
-      t.steps.push({ ts: e.ts, k: p >= 0.999 ? "out" : "tp", px, amt: Math.round(p * 100) });
+      t.steps.push({ ts: e.ts, k: p >= 0.999 ? "out" : (px && avg && (px - avg) * t.dir < 0 ? "cut" : "tp"), px, amt: Math.round(p * 100) });
       if (p >= 0.999) { t.open = false; t.close_ts = e.ts; break; }
     }
   }
@@ -338,14 +338,15 @@ async function setBar(b) {
   await loadCandles(); drawChart(); chartHead();
 }
 function eventLabels(evs) {
-  const out = []; let dir = 0, n = 0;
+  const out = []; let dir = 0, n = 0, p0 = 0;
   [...(evs || [])].reverse().forEach(e => {
     const d = e.action.endsWith("LONG") ? 1 : -1, side = d === 1 ? "롱" : "숏";
     let t, cls;
-    if (e.action.startsWith("ENTER")) { if (dir !== d) { dir = d; n = 0; } n++; t = n === 1 ? `${side} 1차 진입` : `${side} ${n}차 추가 진입`; cls = n === 1 ? "in" : "add"; }
+    if (e.action.startsWith("ENTER")) { if (dir !== d) { dir = d; n = 0; } n++; if (n === 1) p0 = Number(e.price) || 0; t = n === 1 ? `${side} 1차 진입` : `${side} ${n}차 추가 진입`; cls = n === 1 ? "in" : "add"; }
     else if (Number(e.amount) >= 100) { t = `${side} 전량 청산`; cls = "out"; if (dir === d) { dir = 0; n = 0; } }
+    else if (p0 && Number(e.price) && (Number(e.price) - p0) * d < 0) { t = `${side} 일부 정리 ${Math.round(e.amount)}% (손실 줄이기)`; cls = "cut"; }
     else { t = `${side} 일부 익절 ${Math.round(e.amount)}%`; cls = "tp"; }
-    out.push({ ...e, t, cls, tag: cls === "in" ? "진입" : cls === "add" ? "추매" : cls === "tp" ? "익절" : "청산" });
+    out.push({ ...e, t, cls, tag: cls === "in" ? "진입" : cls === "add" ? "추매" : cls === "tp" ? "익절" : cls === "cut" ? "정리" : "청산" });
   });
   return out.reverse();
 }
@@ -556,6 +557,7 @@ function drawChart() {
           g.strokeStyle = tr.dir === 1 ? "rgba(47,209,138,.5)" : "rgba(255,93,106,.5)"; g.setLineDash([2, 2]); g.beginPath();   // 체결가까지 점선
           g.moveTo(x, y); g.lineTo(x, tr.dir === 1 ? Y(cb[3]) + gap - 6 : Y(cb[2]) - gap + 6); g.stroke(); g.setLineDash([]);
         } else {
+          if (st.k === "cut") { flag(x, y, "½", "#F5B94A", tr.dir !== 1); return; }   // 큰 진입 절반 정리 (손실 줄이기)
           const isTp = st.k === "tp" || (st.k === "out" && win) || st.k === "tp_bt", up = tr.dir === 1 ? isTp : !isTp;
           flag(x, y, isTp ? "TP" : "SL", isTp ? "#1FA971" : "#E5484D", up);
         }
@@ -707,6 +709,7 @@ function vSystem(v) {
         <li>신호가 강하면 1차를 크게, 약하면 작게 들어가요. 합계는 100%를 넘지 않게 추가 횟수가 줄어요.</li>
         <li>추가 진입 뒤 다시 유리하게 반등하면 한 번 더 들어갈 수 있어요(불타기).</li>
         <li>급등·급락 중에는 그 반대 방향으로 들어가지 않아요.</li>
+        <li><b>큰 진입 보호</b> · 크게 들어간 진입은 첫 진입가에서 2% 불리해지면 절반을 먼저 정리하고, 아주 큰 진입은 2.5% 불리할 때 첫 진입의 절반만큼 한 번 더 들어가요.</li>
         <li><b>롱 재진입</b> · 포지션이 없는데 큰 흐름이 아직 롱이면, 15분 박스가 녹색이고 15분봉이 빨강으로 3개 연속 마감될 때 다시 롱으로 들어가요(상승 중 눌림 사기).</li>
       </ul>
     </section>

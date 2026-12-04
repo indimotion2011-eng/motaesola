@@ -201,3 +201,4 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 .bar div{max-width:20px}
 .barx{font-size:9.5px;letter-spacing:-.3px}
 .barx small{font-size:8px}
+.ic.cut{background:rgba(245,140,74,.16);color:#F5A04A}
