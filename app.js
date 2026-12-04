@@ -841,7 +841,10 @@ function profitHist(h) {
   if (!tr.length) { tc.innerHTML = `<h2>거래 내역</h2><p class="mute" style="font-size:13px;margin:0">최근 30일 동안 기록된 거래가 없어요. 알람이 오면 여기에 진입·청산·수익률이 쌓여요.</p>`; return; }
   const base = 75, baseTxt = "75 USDT(약 10만원) 기준";
   const usd = t => t.acct / 100 * base;
-  const closed = tr.filter(t => !t.open), wins = closed.filter(t => t.acct > 0).length, sum = closed.reduce((a, t) => a + t.acct, 0), sumU = closed.reduce((a, t) => a + usd(t), 0);
+  const closed = tr.filter(t => !t.open), wins = closed.filter(t => t.acct > 0).length,
+    gW = closed.filter(t => t.acct > 0).reduce((a, t) => a + t.acct, 0), /* 이긴 거래 수익 합 */ sum = closed.reduce((a, t) => a + t.acct, 0), sumU = closed.reduce((a, t) => a + usd(t), 0);
+  // 표시값: 이긴 합(소수 1자리) + 진 합 = 30일 합계(소수 1자리)와 정확히 같게, 진 합은 '합계 − 이긴 합'으로 계산
+  const gW1 = Math.round(gW * 10), sum1 = Math.round(sum * 10), gWs = (gW1 / 10).toFixed(1), gLs = ((sum1 - gW1) / 10).toFixed(1);
   let shown = 30;
   const row = t => {
     const side = (t.dir === 1 ? '<span class="pill up">롱</span>' : '<span class="pill down">숏</span>') + (t.bt ? '<span class="btag">과거</span>' : "");
@@ -861,7 +864,7 @@ function profitHist(h) {
   };
   const draw = () => {
     tc.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0">최근 30일 거래</h2><span class="sub">10배 · ${baseTxt}</span></div>
-      <div class="tsum"><div><span class="sub">30일 거래</span><b class="num">${closed.length}</b></div><div><span class="sub">이긴 비율</span><b class="num">${closed.length ? Math.round(wins / closed.length * 100) : 0}%</b></div><div><span class="sub">30일 합계</span><b class="num ${sum >= 0 ? "up" : "down"}">${sum >= 0 ? "+" : ""}${sum.toFixed(1)}%</b><span class="num ${sumU >= 0 ? "up" : "down"}" style="font-size:11.5px">${sign(sumU)} USDT</span></div></div>
+      <div class="tsum"><div><span class="sub">30일 거래</span><b class="num">${closed.length}</b></div><div><span class="sub">이긴 거래 / 진 거래</span><b class="num" style="font-size:13px;white-space:nowrap;letter-spacing:-.3px"><span class="up">+${gWs}%</span> <span style="color:var(--mute);font-weight:500">/</span> <span class="down">${gLs}%</span></b><span class="sub" style="font-size:11px">${wins}번 이김 · ${closed.length - wins}번 짐</span></div><div><span class="sub">30일 합계</span><b class="num ${sum >= 0 ? "up" : "down"}">${sum1 >= 0 ? "+" : ""}${(sum1 / 10).toFixed(1)}%</b><span class="num ${sumU >= 0 ? "up" : "down"}" style="font-size:11.5px">${sign(sumU)} USDT</span></div></div>
       <div class="tlist">${tr.slice(0, shown).map(row).join("")}</div>
       ${tr.length > shown ? '<button class="btn ghost" id="more">더 보기</button>' : ""}
       <p class="hint" style="margin:8px 0 0">${tr.some(t => t.bt) ? "<b>과거</b> 표시는 알람 연결 전 같은 규칙으로 계산한 기록(백테스트)이에요. " : ""}수익률은 <b>레버리지 10배를 적용한 계좌 대비 %</b>, USDT는 ${baseTxt}으로 계산한 금액이에요 (수수료·펀딩비 제외). 진입은 평균 진입가, 청산은 일부 익절까지 합친 평균 청산가. 줄을 누르면 진입·추매·청산 단계가 펼쳐지고, <b>차트 ›</b>를 누르면 홈 차트에서 그 거래를 보여줘요.</p>`;
