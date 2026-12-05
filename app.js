@@ -239,6 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
+window.APP_V = "60";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
