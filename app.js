@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "66";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "68";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -711,7 +711,6 @@ function vSystem(v) {
         <li>추가 진입 뒤 다시 유리하게 반등하면 한 번 더 들어갈 수 있어요(불타기).</li>
         <li>급등·급락 중에는 그 반대 방향으로 들어가지 않아요.</li>
         <li><b>큰 진입 보호</b> · 크게 들어간 진입은 첫 진입가에서 2% 불리해지면 절반을 먼저 정리하고, 아주 큰 진입은 2.5% 불리할 때 첫 진입의 절반만큼 한 번 더 들어가요.</li>
-        <li><b>롱 재진입</b> · 포지션이 없는데 큰 흐름이 아직 롱이면, 15분 박스가 녹색이고 15분봉이 빨강으로 3개 연속 마감될 때 다시 롱으로 들어가요(상승 중 눌림 사기).</li>
       </ul>
     </section>
     <section class="card sys">
