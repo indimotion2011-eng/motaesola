@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "68";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "69";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -817,26 +817,11 @@ function vProfit(v) {
         <p class="hint" style="margin:8px 0 0">순수익 = 이번 달 OKX 시그널봇 손익 변화. 투자금을 넣거나 빼도 손익만 셉니다. 수수료는 원금 대비 수익에 구간별(10%~5%)로 붙고, 손실이면 없습니다.</p>`
       : `<h2>이번 달 수익</h2><p class="mute" style="font-size:13px;margin:0">내 정보에서 OKX 시그널봇을 연결하면 수익과 정산 금액이 자동으로 계산돼요.</p>`}
     </section>
-    <section class="card" id="monthCard"><h2>최근 12개월 월별 수익률 <small style="font-size:12px;font-weight:500;color:var(--mute)">(%)</small></h2><div class="spin"></div></section>
     <section class="card" id="tradeCard"><h2>거래 내역</h2><div class="spin"></div></section>`;
   Promise.all([loadHist(true), loadBtTrades()]).then(([h]) => { if (TAB === "profit") profitHist(h); });
 }
 function profitHist(h) {
-  const mc = document.getElementById("monthCard"), tc = document.getElementById("tradeCard"); if (!mc || !tc) return;
-  // 월별: 기준 계좌 실제 기록 우선, 없으면 백테스트
-  const realBy = {}; (h?.monthly || []).forEach(x => { if (x.pct != null) realBy[x.month] = x; });
-  const months = yearMonths().map(x => realBy[x.month] || x).map(x => x.pct != null ? { ...x, src: "real" } : BT[x.month] != null ? { month: x.month, pct: BT[x.month], src: "bt" } : { month: x.month, pct: null, src: "none" });
-  const hasReal = months.some(x => x.src === "real"), hasBt = months.some(x => x.src === "bt");
-  // 막대 높이: 맨 위 = 100%. 20%면 1/5 높이, 100% 이상은 꽉 차고 진한 녹색
-  const H = 120, hOf = v => Math.max(4, Math.round(Math.min(100, Math.abs(v)) / 100 * H));
-  const cls = v => v >= 100 ? "full" : v >= 0 ? "pos" : "neg";
-  mc.innerHTML = `<h2>최근 12개월 월별 수익률 <small style="font-size:12px;font-weight:500;color:var(--mute)">(%)</small></h2>
-    <div class="bars">${months.map(x => x.pct == null ? `<div class="bar none"><span>—</span><div style="height:4px"></div></div>`
-      : `<div class="bar ${cls(x.pct)} ${x.src}"><span class="num">${x.pct >= 0 ? "+" : ""}${Math.abs(x.pct) >= 10 ? Math.round(x.pct) : Math.round(x.pct * 10) / 10}</span><div style="height:${hOf(x.pct)}px"></div></div>`).join("")}</div>
-    <div class="barx">${months.map(x => `<span>${Number(x.month.slice(5))}월${x.partial ? "*" : ""}${x.src === "bt" ? "<small>가상</small>" : x.src === "real" ? "<small class=\"rl\">실제</small>" : ""}</span>`).join("")}</div>
-    <div class="blegend"><span><i class="pos"></i>0~100%</span><span><i class="full"></i>100% 이상</span><span><i class="neg"></i>손실</span></div>
-
-    <p class="hint" style="margin:8px 0 0">실제 = 개발자 본인 OKX 시그널봇의 월별 손익 ÷ 투자금. 같은 알람을 받는 계좌라 회원 결과와 거의 같아요. ${months.some(x => x.partial) ? "* 표시는 그달 중간부터 기록된 달이에요. " : ""}가상 = 백테스트(지금 지표 설정으로 계산한 값)를 <b>트뷰 기준으로 보정</b>한 값이에요. 거래 내역의 30일 합계처럼 <b>거래별 수익률을 그냥 더한 값</b>(복리 아님)이라 서로 비교할 수 있어요. 실제 수익은 낮을 수 있고 손실이 날 수 있어요.</p>`;
+  const tc = document.getElementById("tradeCard"); if (!tc) return;
   // 거래 내역
   const since = Date.now() - 30 * 864e5;   // 지금부터 최근 30일만
   const tr = allTrades().filter(t => t.open || new Date(t.close_ts || t.open_ts).getTime() >= since);
