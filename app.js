@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "73";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "74";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -828,7 +828,10 @@ function profitHist(h) {
   const first = btc.length ? Math.min(...btc.map(t => new Date(t.open_ts).getTime())) : Date.now();
   const nDays = Math.max(1, Math.min(30, Math.ceil((Date.now() - first) / 864e5)));
   const since = Date.now() - nDays * 864e5;
-  const tr = btc.filter(t => new Date(t.close_ts || t.open_ts).getTime() >= since).sort((a, b) => new Date(b.open_ts) - new Date(a.open_ts));
+  // 백테스트가 끝난 뒤(마지막 청산 이후)에 들어간 실제 알람 거래를 이어 붙임 → 실시간으로 늘어남
+  const btEnd = btc.length ? Math.max(...btc.map(t => new Date(t.close_ts || t.open_ts).getTime())) : 0;
+  const live = (HIST?.trades || []).filter(t => new Date(t.open_ts).getTime() > btEnd).map(t => ({ ...t, live: true }));
+  const tr = [...live, ...btc.filter(t => new Date(t.close_ts || t.open_ts).getTime() >= since)].sort((a, b) => new Date(b.open_ts) - new Date(a.open_ts));
   if (!tr.length) { tc.innerHTML = `<h2>거래 내역</h2><p class="mute" style="font-size:13px;margin:0">표시할 백테스트 거래가 없어요.</p>`; return; }
   const base = 75, baseTxt = "75 USDT(약 10만원) 기준";
   const usd = t => t.acct / 100 * base;
@@ -838,7 +841,7 @@ function profitHist(h) {
   const gW1 = Math.round(gW * 10), sum1 = Math.round(sum * 10), gWs = (gW1 / 10).toFixed(1), gLs = ((sum1 - gW1) / 10).toFixed(1);
   let shown = 30;
   const row = t => {
-    const side = (t.dir === 1 ? '<span class="pill up">롱</span>' : '<span class="pill down">숏</span>') + '';
+    const side = (t.dir === 1 ? '<span class="pill up">롱</span>' : '<span class="pill down">숏</span>') + (t.live ? '<span class="btag">실제</span>' : '');
     const res = t.open ? '<b class="blue">진행 중</b>' : `<b class="num ${t.acct >= 0 ? "up" : "down"}">${t.acct >= 0 ? "+" : ""}${t.acct.toFixed(2)}%</b><span class="num ${t.acct >= 0 ? "up" : "down"}" style="font-size:12px">${sign(usd(t))} USDT</span>`;
     const S = t.dir === 1 ? "Long" : "Short";
     let nIn = 0;
@@ -854,11 +857,11 @@ function profitHist(h) {
       <div class="steps2 hide">${stepRows}</div></div>`;
   };
   const draw = () => {
-    tc.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0">트뷰 백테스트 · 최근 ${nDays}일</h2><span class="sub">10배 · ${baseTxt}</span></div>
+    tc.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0">최근 ${nDays}일 거래</h2><span class="sub">10배 · ${baseTxt}</span></div>
       <div class="tsum"><div><span class="sub">${nDays}일 거래</span><b class="num">${closed.length}</b></div><div><span class="sub">이긴 거래 / 진 거래</span><b class="num" style="font-size:13px;white-space:nowrap;letter-spacing:-.3px"><span class="up">+${gWs}%</span> <span style="color:var(--mute);font-weight:500">/</span> <span class="down">${gLs}%</span></b><span class="sub" style="font-size:11px">${wins}번 이김 · ${closed.length - wins}번 짐</span></div><div><span class="sub">${nDays}일 합계</span><b class="num ${sum >= 0 ? "up" : "down"}">${sum1 >= 0 ? "+" : ""}${(sum1 / 10).toFixed(1)}%</b><span class="num ${sumU >= 0 ? "up" : "down"}" style="font-size:11.5px">${sign(sumU)} USDT</span></div></div>
       <div class="tlist">${tr.slice(0, shown).map(row).join("")}</div>
       ${tr.length > shown ? '<button class="btn ghost" id="more">더 보기</button>' : ""}
-      <p class="hint" style="margin:8px 0 0"><b>지금 지표 설정으로 트레이딩뷰에서 계산한 백테스트 거래</b>예요. 실제 알람 결과와 다를 수 있고 손실이 날 수 있어요. 수익률은 <b>레버리지 10배를 적용한 계좌 대비 %</b>, USDT는 ${baseTxt}으로 계산한 금액이에요 (수수료·펀딩비 제외). 진입은 평균 진입가, 청산은 일부 익절까지 합친 평균 청산가. 줄을 누르면 진입·추매·청산 단계가 펼쳐지고, <b>차트 ›</b>를 누르면 홈 차트에서 그 거래를 보여줘요.</p>`;
+      <p class="hint" style="margin:8px 0 0">${btEnd ? tTime(new Date(btEnd).toISOString()) : ""}까지는 <b>지금 지표 설정으로 트레이딩뷰에서 계산한 백테스트 거래</b>, 그 뒤는 <b>실제 알람 거래</b>(<b style="color:#F5B94A">실제</b> 표시)예요. 백테스트는 실제 결과와 다를 수 있고 손실이 날 수 있어요. 수익률은 <b>레버리지 10배를 적용한 계좌 대비 %</b>, USDT는 ${baseTxt}으로 계산한 금액이에요 (수수료·펀딩비 제외). 진입은 평균 진입가, 청산은 일부 익절까지 합친 평균 청산가. 줄을 누르면 진입·추매·청산 단계가 펼쳐지고, <b>차트 ›</b>를 누르면 홈 차트에서 그 거래를 보여줘요.</p>`;
     tc.querySelectorAll(".trade").forEach(b => b.onclick = e => {
       if (e.target.closest(".chbtn")) return jumpTo(e.target.closest(".chbtn").dataset.ts);
       const d = b.querySelector(".steps2"); const open = d.classList.toggle("hide") === false; b.setAttribute("aria-expanded", String(open));
