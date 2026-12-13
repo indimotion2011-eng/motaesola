@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "76";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "77";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -285,14 +285,17 @@ function finishOpen(bt) {   // 과거 기록에서 '보유 중'이던 포지션 
   if (!t.open) { t.exit = exQ ? Math.round(exVal / exQ * 1000) / 1000 : null; t.pct = Math.round(real * 10000) / 100; t.acct = Math.round(real * mf * 10000) / 100; }
   return t;
 }
-function allTrades() {   // 실제 알람 거래 + 그보다 앞선 과거 기록
-  const bts = (BTT || []).map(t => t.open ? finishOpen(t) : t);
-  const btOpen = bts.find(t => t.mfrac && (BTT || []).some(o => o.open && o.open_ts === t.open_ts));
-  // 과거에서 이어진 포지션을 마무리한 알람은 실제 알람 거래에서 뺌 (같은 거래가 두 번 안 보이게)
-  const cut = btOpen ? new Date(btOpen.close_ts || 8.64e15).getTime() : 0;
-  const live = (HIST?.trades || []).filter(t => new Date(t.open_ts).getTime() >= cut);
-  const firstLive = live.length ? new Date(live[live.length - 1].open_ts).getTime() : Infinity;
-  return [...live, ...bts.filter(t => (t.open || t.mfrac ? true : new Date(t.close_ts || t.open_ts).getTime() <= firstLive))];
+function allTrades() {   // 백테스트 거래(트뷰) + 그 뒤의 실제 알람 거래 — 거래 목록과 차트가 같은 기준을 씀
+  const btc = (BTT || []).filter(t => !t.open);
+  let btEnd = btc.length ? Math.max(...btc.map(t => new Date(t.close_ts || t.open_ts).getTime())) : 0;
+  // 지금 실제로 들고 있는 포지션이 백테스트 끝보다 먼저 시작했으면, 그 진입 시각부터는 실제 기록 (홈 화면과 맞춤)
+  const liveOpen = (HIST?.trades || []).find(t => t.open);
+  if (liveOpen) btEnd = Math.min(btEnd, new Date(liveOpen.open_ts).getTime() - 1);
+  const live = (HIST?.trades || []).filter(t => new Date(t.open_ts).getTime() > btEnd).map(t => ({ ...t, live: true }));
+  const bt = btc.filter(t => new Date(t.close_ts || t.open_ts).getTime() <= btEnd);
+  const out = [...live, ...bt].sort((x, y) => new Date(y.open_ts) - new Date(x.open_ts));
+  out.btEnd = btEnd;
+  return out;
 }
 function allEvents() {   // 차트 표시용: 기록 + 최신 알람 합치기
   const m = new Map();
@@ -815,12 +818,8 @@ function profitHist(h) {
   const nDays = Math.max(1, Math.min(30, Math.ceil((Date.now() - first) / 864e5)));
   const since = Date.now() - nDays * 864e5;
   // 백테스트가 끝난 뒤(마지막 청산 이후)에 들어간 실제 알람 거래를 이어 붙임 → 실시간으로 늘어남
-  let btEnd = btc.length ? Math.max(...btc.map(t => new Date(t.close_ts || t.open_ts).getTime())) : 0;
-  // 지금 실제로 들고 있는 포지션이 백테스트 끝보다 먼저 시작했으면, 그 진입 시각부터는 실제 기록을 보여줌 (홈 화면과 맞춤)
-  const liveOpen = (HIST?.trades || []).find(t => t.open);
-  if (liveOpen) btEnd = Math.min(btEnd, new Date(liveOpen.open_ts).getTime() - 1);
-  const live = (HIST?.trades || []).filter(t => new Date(t.open_ts).getTime() > btEnd).map(t => ({ ...t, live: true }));
-  const tr = [...live, ...btc.filter(t => new Date(t.close_ts || t.open_ts).getTime() <= btEnd && new Date(t.close_ts || t.open_ts).getTime() >= since)].sort((a, b) => new Date(b.open_ts) - new Date(a.open_ts));
+  const all = allTrades(), btEnd = all.btEnd;
+  const tr = all.filter(t => t.live || new Date(t.close_ts || t.open_ts).getTime() >= since);
   if (!tr.length) { tc.innerHTML = `<h2>거래 내역</h2><p class="mute" style="font-size:13px;margin:0">표시할 백테스트 거래가 없어요.</p>`; return; }
   const base = 75, baseTxt = "75 USDT(약 10만원) 기준";
   const usd = t => t.acct / 100 * base;
