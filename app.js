@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "87";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "88";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -302,22 +302,24 @@ function allEvents() {   // 차트 표시용: 기록 + 최신 알람 합치기
   [...(HIST?.events || []), ...(ME.events || [])].forEach(e => m.set(e.ts + e.action, e));
   return [...m.values()];
 }
-async function jumpTo(ts) {   // 거래 내역에서 누르면 그때 차트로
-  const age = Date.now() - new Date(ts).getTime();
-  const bar = age < 1.5 * 864e5 ? "3m" : age < 7 * 864e5 ? "15m" : age < 40 * 864e5 ? "1H" : "4H";
+async function jumpTo(ts, te) {   // 수익 탭에서 누르면 그 거래를 3분봉으로, 진입~청산 구간만 화면에
+  const bar = "3m", B = BARS[bar], t = new Date(ts).getTime(), tc = te ? new Date(te).getTime() : Date.now();
+  const span = Math.max(1, Math.ceil((tc - t) / B) + 1), pad = Math.max(8, Math.round(span * 0.15));
   CH.bar = bar; CH.n = 0; CH.off = 0; CH.end = false; CANDLES = [];
   TAB = "home"; renderMain(); window.scrollTo(0, 0);
   await loadCandles();
-  const t = new Date(ts).getTime();
-  for (let i = 0; i < 25 && CANDLES.length && CANDLES[0][0] > t - 60 * BARS[bar] && !CH.end; i++) {
+  for (let i = 0; i < 80 && CANDLES.length && CANDLES[0][0] > t - (pad + 2) * B && !CH.end; i++) {
     const add = (await api("candles", { bar, after: CANDLES[0][0], limit: 300 }).catch(() => ({}))).candles || [];
     if (!add.length) CH.end = true; else mergeCandles(add);
   }
   document.querySelectorAll("#tf button").forEach(x => x.classList.toggle("on", x.dataset.b === bar));
-  chartView();
-  const idx = CANDLES.findIndex(c => c[0] + BARS[bar] > t);
-  CH.off = idx < 0 ? 0 : Math.max(0, CANDLES.length - idx - Math.round(CH.n * 0.4));
-  drawChart(); chartHead();
+  const L = CANDLES.length;
+  let iOpen = CANDLES.findIndex(c => c[0] + B > t); if (iOpen < 0) iOpen = L - 1;
+  let iClose = CANDLES.findIndex(c => c[0] + B > tc); if (iClose < 0) iClose = L - 1;
+  CH.n = Math.max(20, Math.min(400, (iClose - iOpen + 1) + pad * 2));
+  const end = (iClose - iOpen + 1) + pad * 2 > 400 ? iOpen - pad + 400 : iClose + 1 + pad;   // 너무 길면 진입부터
+  CH.off = Math.max(0, L - Math.min(L, end));
+  chartView(); drawChart(); chartHead();
 }
 async function loadCandles() {   // 최신 봉 (처음·새로고침)
   try {
@@ -849,7 +851,7 @@ function profitHist(h) {
     return `<div class="trade" data-ts="${esc(t.open_ts)}" role="button" tabindex="0" aria-expanded="false">
       <div class="tl"><span class="sd">${side}</span><div><div class="num">${tTime(t.open_ts)} 진입 <span class="sub">${t.avg ? Number(t.avg).toFixed(2) : "—"}${t.entries > 1 ? " · " + t.entries + "회" : ""}</span></div>
       <div class="num sub">${t.open ? "아직 청산 전" : tTime(t.close_ts) + " 청산 " + (t.exit ? Number(t.exit).toFixed(2) : "")}</div></div></div>
-      <div class="tr">${res}<button class="chbtn" data-ts="${esc(t.open_ts)}">차트 ›</button></div>
+      <div class="tr">${res}<button class="chbtn" data-ts="${esc(t.open_ts)}" data-te="${esc(t.close_ts || "")}">차트 보기</button></div>
       <div class="steps2 hide">${stepRows}</div></div>`;
   };
   const draw = () => {
@@ -857,9 +859,9 @@ function profitHist(h) {
       <div class="tsum"><div><span class="sub">${nDays}일 거래</span><b class="num">${closed.length}</b></div><div><span class="sub">이긴 거래 / 진 거래</span><b class="num" style="font-size:13px;white-space:nowrap;letter-spacing:-.3px"><span class="up">+${gWs}%</span> <span style="color:var(--mute);font-weight:500">/</span> <span class="down">${gLs}%</span></b><span class="sub" style="font-size:11px">${wins}번 이김 · ${closed.length - wins}번 짐</span></div><div><span class="sub">${nDays}일 합계</span><b class="num ${sum >= 0 ? "up" : "down"}">${sum1 >= 0 ? "+" : ""}${(sum1 / 10).toFixed(1)}%</b><span class="num ${sumU >= 0 ? "up" : "down"}" style="font-size:11.5px">${sign(sumU)} USDT</span></div></div>
       <div class="tlist">${tr.slice(0, shown).map(row).join("")}</div>
       ${tr.length > shown ? '<button class="btn ghost" id="more">더 보기</button>' : ""}
-      <p class="hint" style="margin:8px 0 0">${btEnd ? tTime(new Date(btEnd).toISOString()) : ""}까지는 <b>지금 지표 설정으로 트레이딩뷰에서 계산한 백테스트 거래</b>, 그 뒤는 <b>실제 알람 거래</b>(<b style="color:#F5B94A">실제</b> 표시)예요. 백테스트는 실제 결과와 다를 수 있고 손실이 날 수 있어요. 수익률은 <b>레버리지 10배를 적용한 계좌 대비 %</b>, USDT는 ${baseTxt}으로 계산한 금액이에요 (수수료·펀딩비 제외). 진입은 평균 진입가, 청산은 일부 익절까지 합친 평균 청산가. 줄을 누르면 진입·추매·청산 단계가 펼쳐지고, <b>차트 ›</b>를 누르면 홈 차트에서 그 거래를 보여줘요.</p>`;
+      <p class="hint" style="margin:8px 0 0">${btEnd ? tTime(new Date(btEnd).toISOString()) : ""}까지는 <b>지금 지표 설정으로 트레이딩뷰에서 계산한 백테스트 거래</b>, 그 뒤는 <b>실제 알람 거래</b>(<b style="color:#F5B94A">실제</b> 표시)예요. 백테스트는 실제 결과와 다를 수 있고 손실이 날 수 있어요. 수익률은 <b>레버리지 10배를 적용한 계좌 대비 %</b>, USDT는 ${baseTxt}으로 계산한 금액이에요 (수수료·펀딩비 제외). 진입은 평균 진입가, 청산은 일부 익절까지 합친 평균 청산가. 줄을 누르면 진입·추매·청산 단계가 펼쳐지고, <b>차트 보기</b>를 누르면 홈 차트에서 그 거래를 3분봉으로, 진입부터 청산까지 보여줘요.</p>`;
     tc.querySelectorAll(".trade").forEach(b => b.onclick = e => {
-      if (e.target.closest(".chbtn")) return jumpTo(e.target.closest(".chbtn").dataset.ts);
+      if (e.target.closest(".chbtn")) { const cb = e.target.closest(".chbtn"); return jumpTo(cb.dataset.ts, cb.dataset.te); }
       const d = b.querySelector(".steps2"); const open = d.classList.toggle("hide") === false; b.setAttribute("aria-expanded", String(open));
     });
     document.getElementById("more")?.addEventListener("click", () => { shown += 30; draw(); });
