@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "86";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "87";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -360,7 +360,7 @@ async function vHome(v) {
   const chg = last && first ? (last / first - 1) * 100 : 0;
   const posTxt = p.dir === 1 ? '<span class="pill up up">롱 진행 중</span>' : p.dir === -1 ? '<span class="pill down down">숏 진행 중</span>' : '<span class="pill flat">포지션 없음</span>';
   const pnl = p.dir && last && p.avg ? (last / p.avg - 1) * 100 * p.dir : null;
-  const evs = eventLabels(ME.events).slice(0, 6);
+  const evAll = eventLabels(allEvents().sort((a, b) => new Date(b.ts) - new Date(a.ts)));   // 수익 탭처럼 길게: 30개씩, 더 보기
   v.innerHTML = `
     <div class="brand"><span class="bn">모태솔라</span><span class="bs">모두의 태산같은 선물, 솔라나</span></div>
     ${m.auto_pending ? `<div class="alert blue" role="status"><span>자동매매 <b>이용 승인 요청 완료</b> · 승인되면 알림이 오고, 내 정보에서 OKX를 연결할 수 있어요.</span></div>` : ""}
@@ -389,10 +389,18 @@ async function vHome(v) {
     <div id="pushBox"></div>
     <section style="margin-top:4px">
       <h2 style="margin:0 0 6px;font-size:15px">최근 알람</h2>
-      ${evs.length ? evs.map(e => `<div class="ev"><span class="ic ${e.cls}">${e.tag}</span><div class="t"><b>${esc(e.t)}</b><span class="num">${e.price ? Number(e.price).toFixed(2) : ""}${e.action.startsWith("ENTER") ? " · 잔고 " + Math.round(e.amount) + "% × 10배 (약 " + Math.round(e.amount) * 10 + "%)" : ""}</span></div><span class="num sub">${kstTime(e.ts)}</span></div>`).join("") : '<p class="mute" style="font-size:13px">아직 받은 알람이 없어요.</p>'}
+      <div id="evList"></div>
     </section>
     <p class="hint">차트 선은 받은 알람으로 계산한 참고값이에요. 실제 손절·익절은 전략 규칙대로 알람이 옵니다.</p>`;
   document.getElementById("toSettle")?.addEventListener("click", e => { e.preventDefault(); go("settle"); });
+  let evShown = 30;
+  const evRow = e => `<div class="ev"><span class="ic ${e.cls}">${e.tag}</span><div class="t"><b>${esc(e.t)}</b><span class="num">${e.price ? Number(e.price).toFixed(2) : ""}${e.action.startsWith("ENTER") ? " · 잔고 " + Math.round(e.amount) + "% × 10배 (약 " + Math.round(e.amount) * 10 + "%)" : ""}</span></div><span class="num sub">${kstTime(e.ts)}</span></div>`;
+  const drawEv = () => {
+    const box = document.getElementById("evList"); if (!box) return;
+    box.innerHTML = evAll.length ? evAll.slice(0, evShown).map(evRow).join("") + (evAll.length > evShown ? '<button class="btn ghost" id="evMore">더 보기</button>' : "") : '<p class="mute" style="font-size:13px">아직 받은 알람이 없어요.</p>';
+    document.getElementById("evMore")?.addEventListener("click", () => { evShown += 30; drawEv(); });
+  };
+  drawEv();
   document.getElementById("mAuto").onclick = () => { if (auto) return; if (m.auto_pending) return toast("개발자 승인을 기다리는 중이에요"); openAutoSheet(); };
   document.getElementById("mAlert").onclick = () => { if (auto) openStopSheet(); };
   pushBox();
