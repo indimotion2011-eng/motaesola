@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "93";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "95";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -874,6 +874,29 @@ function yearMonths() { const out = []; const d = new Date(Date.now() + 9 * 3600
 function lastMonths() { const out = []; const d = new Date(Date.now() + 9 * 3600e3); for (let i = 5; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push({ month: x.toISOString().slice(0, 7), pct: null }); } return out; }
 function tTime(ts) { const d = new Date(new Date(ts).getTime() + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; }
 
+function settleGuide(total) {   // 정산 순서 안내 (정산할 금액이 없어도 미리 볼 수 있게)
+  const amt = total > 0 ? `<b class="num" style="color:var(--ink)">${total.toFixed(2)}</b>` : "정산 금액";
+  return `<section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">OKX로 정산하는 순서</h2><span class="sub">수수료 0원 · 즉시</span></div>
+      <div class="addr" style="margin-top:10px"><div class="v"><div class="sub">받는 사람 · 개발자 OKX UID 🔒</div><div class="num">${esc(ME.dev_uid || "설정 전")}</div></div><button class="iconbtn" id="cp" aria-label="UID 복사">${ICON.copy}</button></div>
+      ${total > 0 ? `<div class="addr" style="margin-top:8px"><div class="v"><div class="sub">보낼 금액 (정확히)</div><div class="num gold">${total.toFixed(2)} USDT</div></div><button class="iconbtn" id="cpAmt" aria-label="금액 복사">${ICON.copy}</button></div>` : ""}
+      <ol style="margin:12px 0 0;padding-left:18px;font-size:12.5px;color:var(--soft);line-height:1.75">
+        <li><b>시그널봇 멈추기</b> · 포지션이 없을 때 OKX 앱 › 거래봇 › 내 시그널봇 › <b>중지</b> (봇에 묶인 USDT가 풀려요)</li>
+        <li><b>자금 계정으로 옮기기</b> · OKX 앱 › 자산 › <b>이체</b> › <b>트레이딩 → 자금</b> · USDT ${amt} 이상 (출금은 자금 계정에서만 돼요)</li>
+        <li><b>개발자에게 보내기</b> · 자산 › <b>출금 › USDT › "OKX 사용자"</b>(내부 이체) › UID 고르고 위 UID 붙여넣기 › 금액 ${amt} 그대로 입력</li>
+        <li><b>앱에서 정산 확인</b> · 아래에서 문자 인증 후 <b>정산 확인 요청</b></li>
+        <li><b>시그널봇 다시 켜기</b> · 남은 USDT를 <b>자금 → 트레이딩</b>으로 다시 옮기고 시그널봇을 새로 만들어요
+          <ul style="margin:4px 0 0;padding-left:16px">
+            <li>신호: 전에 쓰던 <b>같은 신호</b> 선택</li>
+            <li>종목: <b>SOLUSDT.P</b>(SOL 무기한) 검색해서 추가 · 기본으로 들어간 <b>BTC는 삭제</b></li>
+            <li>레버리지: <b>10배</b></li>
+            <li>손절(SL): <b>가격 기준 4%</b> (수익률 기준 칸이면 <b>40%</b>) · 비상용이라 평소엔 안 걸려요 · 예상 손절가가 진입가보다 약 4% 바깥인지 확인</li>
+            <li>다 만들면 앱 <b>내 정보</b>에서 시그널봇 연결 상태 확인</li>
+          </ul></li></ol>
+      <p class="hint" style="margin:8px 0 0">"온체인 출금"이 아니라 꼭 <b>OKX 사용자</b>로 보내세요. 블록체인 주소로 보내면 수수료가 빠져 금액이 달라질 수 있어요.</p>
+    </section>`;
+}
+
 /* ---------- 정산 ---------- */
 function vSettle(v) {
   const m = ME.member, dues = ME.dues || [], total = dues.reduce((a, d) => a + Number(d.fee), 0);
@@ -887,27 +910,17 @@ function vSettle(v) {
       <div class="sub" style="margin-top:6px">자동매매 진입 멈춤 · 정산이 확인되면 ${m.mode === "auto" ? "자동으로 다시 켜짐" : "다시 켤 수 있음"}</div>
     </section>
     <div class="alert red" role="alert">${ICON.warn}<span><b>정확히 ${total.toFixed(2)} USDT</b>가 도착해야 정산돼요. <b>더 많아도, 적어도 오류</b>가 나고 자동매매가 다시 켜지지 않아요. 수익과 수수료는 모두 USDT로 계산돼요.</span></div>
-    <section class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">OKX로 정산하기</h2><span class="sub">수수료 0원 · 즉시</span></div>
-      <div class="addr" style="margin-top:10px"><div class="v"><div class="sub">받는 사람 · 개발자 OKX UID 🔒</div><div class="num">${esc(ME.dev_uid || "설정 전")}</div></div><button class="iconbtn" id="cp" aria-label="UID 복사">${ICON.copy}</button></div>
-      <div class="addr" style="margin-top:8px"><div class="v"><div class="sub">보낼 금액 (정확히)</div><div class="num gold">${total.toFixed(2)} USDT</div></div><button class="iconbtn" id="cpAmt" aria-label="금액 복사">${ICON.copy}</button></div>
-      <ol style="margin:12px 0 0;padding-left:18px;font-size:12.5px;color:var(--soft);line-height:1.75">
-        <li>OKX 앱 › <b>자산 › 출금 › USDT</b></li>
-        <li>받는 방법에서 <b>"OKX 사용자"</b>(내부 이체) 선택 → <b>UID</b> 고르고 위 UID 붙여넣기</li>
-        <li>금액에 <b class="num" style="color:var(--ink)">${total.toFixed(2)}</b> 그대로 입력 → 보내기 (수수료 0원이라 그대로 도착)</li>
-        <li>앱으로 돌아와 문자 인증 후 <b>정산 확인</b></li></ol>
-      <p class="hint" style="margin:8px 0 0">"온체인 출금"이 아니라 꼭 <b>OKX 사용자</b>로 보내세요. 블록체인 주소로 보내면 수수료가 빠져 금액이 달라질 수 있어요.</p>
-    </section>
+    ${settleGuide(total)}
     <section class="card" style="display:flex;flex-direction:column;gap:10px">
       <div class="field"><label for="tx">출금 ID <span class="sub">(보통은 비워 두세요 · 같은 금액이 여러 건이라고 나올 때만)</span></label><input id="tx" placeholder="OKX 출금 내역의 출금 ID" autocomplete="off"></div>
       <button class="btn line" id="sms">문자 인증번호 받기 (${esc(m.phone)})</button>
       <div class="field"><label for="cd">문자 인증번호</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
       <button class="btn gold" id="ok">정산 확인 요청</button>
     </section>`
-    : `<section class="card"><h2>정산할 금액이 없어요</h2><p class="mute" style="font-size:13px;margin:0">한 달이 끝나거나 자동매매를 멈추면 순수익에 대한 수수료(15%)가 여기에 표시돼요.${ME.month ? ` 지금까지 정산 예정 금액은 <b class="gold num">${fmt(ME.month.fee_pending)} USDT</b>입니다.` : ""}</p></section>`}`;
-  if (!dues.length) return;
+    : `${settleGuide(0)}<section class="card"><h2>정산할 금액이 없어요</h2><p class="mute" style="font-size:13px;margin:0">한 달이 끝나거나 자동매매를 멈추면 순수익에 대한 수수료(15%)가 여기에 표시돼요.${ME.month ? ` 지금까지 정산 예정 금액은 <b class="gold num">${fmt(ME.month.fee_pending)} USDT</b>입니다.` : ""}</p></section>`}`;
   document.getElementById("cp").onclick = () => navigator.clipboard.writeText(ME.dev_uid || "").then(() => toast("UID를 복사했어요"));
-  document.getElementById("cpAmt").onclick = () => navigator.clipboard.writeText(total.toFixed(2)).then(() => toast(total.toFixed(2) + " 복사했어요"));
+  const ca = document.getElementById("cpAmt"); if (ca) ca.onclick = () => navigator.clipboard.writeText(total.toFixed(2)).then(() => toast(total.toFixed(2) + " 복사했어요"));
+  if (!dues.length) return;
   document.getElementById("sms").onclick = e => busy(e.currentTarget, async () => { const r = await api("sms_send", { purpose: "settle" }); toast(r.phone_masked + " 로 보냈어요"); });
   document.getElementById("ok").onclick = e => busy(e.currentTarget, async () => {
     const v = document.getElementById("tx").value.trim();
