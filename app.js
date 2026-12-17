@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "91";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "92";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -293,7 +293,9 @@ function allTrades() {   // 백테스트 거래(트뷰) + 그 뒤의 실제 알�
   if (liveOpen) btEnd = Math.min(btEnd, new Date(liveOpen.open_ts).getTime() - 1);
   const live = (HIST?.trades || []).filter(t => new Date(t.open_ts).getTime() > btEnd).map(t => ({ ...t, live: true }));
   const bt = btc.filter(t => new Date(t.close_ts || t.open_ts).getTime() <= btEnd);
-  const out = [...live, ...bt].sort((x, y) => new Date(y.open_ts) - new Date(x.open_ts));
+  // 서버에 실제 보유가 없으면: 트뷰 백테스트에서 지금 들고 있는 포지션을 '진행 중'으로 보여줌
+  const btOpen = liveOpen ? [] : (BTT || []).filter(t => t.open && new Date(t.open_ts).getTime() > btEnd && !live.some(l => new Date(l.open_ts).getTime() >= new Date(t.open_ts).getTime()));
+  const out = [...live, ...btOpen, ...bt].sort((x, y) => new Date(y.open_ts) - new Date(x.open_ts));
   out.btEnd = btEnd;
   return out;
 }
