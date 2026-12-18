@@ -4,16 +4,16 @@
 const C = window.TSI_CONFIG;
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, { auth: { flowType: "implicit", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
 const FN = C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/tsi";
-const TERMS_VER = 4;
+const TERMS_VER = 5;
 const BT = { "2025-12": 22.8, "2026-01": 56.6, "2026-02": 37.0, "2026-03": 36.7, "2026-04": 34.3, "2026-05": 12.5, "2026-06": 82.0, "2026-07": 23.7, "2026-08": 20.0, "2026-09": 6.7, "2026-10": 71.7, "2026-11": 114.7 };   // 엔진 백테스트 단순 합계 × 0.72 (같은 기간 11/9~11/26 트뷰 78.5% ÷ 엔진 108.6%로 보정)
 const TERMS = [
   "본인 OKX 계정에서 개발자의 매매 규칙대로 자동 선물 거래를 합니다. 규칙(코드)은 공개되지 않으며 개발자가 바꿀 수 있습니다.",
   "앱은 USDT를 맡아두지 않습니다. 이체·출금은 본인 OKX에서만 합니다.",
-  "자동매매는 한 달 순수익의 15%(고정)를 수수료로 개발자 주소(변경 불가)로 정산합니다. 손실이 난 달은 수수료가 없습니다. 정산이 확인되기 전에는 자동매매가 다시 켜지지 않으며, 정산 없이 출금하면 이후 자동매매를 이용할 수 없습니다.",
-  "자동매매를 중지하면 중지 시점까지 수익에 대한 수수료가 정산금으로 표시됩니다. 투자금을 넣거나 빼도 수익은 OKX 시그널봇 손익으로 자동 계산되어 공개됩니다.",
+  "자동매매는 매달 1일 0시에 마감되며, 후원에 참여한 인원만 다시 가동됩니다. 손실이 난 달은 후원 없이 계속 가동됩니다.",
+  "자동매매를 중지하면 그때까지 기록이 마감됩니다. 투자금을 넣거나 빼도 수익은 OKX 시그널봇 손익으로 자동 계산되어 공개됩니다.",
   "과거 수익률은 백테스트(가상 계산) 결과이며 실제 수익이나 미래 수익을 보장하지 않습니다.",
-  "(개인정보) 이름·연락처·이메일·수익·정산 내역이 개발자에게 보이며, 미정산 시 개발자가 전화·문자로 연락할 수 있습니다. 탈퇴하면 삭제합니다.",
-  "회원가입에는 구글 로그인과 문자·이메일 인증이 필요합니다. OKX 연결과 수수료 정산은 문자로 확인합니다.",
+  "(개인정보) 이름·연락처·이메일·수익·후원 내역이 개발자에게 보이며, 후원 확인이 필요할 때 개발자가 전화·문자로 연락할 수 있습니다. 탈퇴하면 삭제합니다.",
+  "회원가입에는 구글 로그인과 문자·이메일 인증이 필요합니다. OKX 연결과 후원 확인은 문자로 합니다.",
   "선물 거래는 레버리지로 인해 투자금 전부를 잃을 수 있습니다. 거래소·네트워크·서버 장애로 주문이 늦거나 빠질 수 있습니다.",
   "이 앱의 화면·코드·전략 규칙·거래 기록·데이터는 개발자의 자산입니다. 복제, 모방 제작(AI 등 자동화 도구 이용 포함), 역설계, 재배포, 제3자 제공, 상업적 이용을 금지합니다. 위반 시 즉시 이용이 중지되며 손해배상 등 법적 책임을 질 수 있습니다.",
 ];
@@ -188,7 +188,7 @@ async function renderSetup() {
 function renderMain() {
   app.innerHTML = `<main id="view" class="view"></main>
     <nav class="tabs" aria-label="메뉴">
-      ${[["home", "홈"], ["system", "시스템"], ["profit", "수익"], ["settle", "정산"], ["my", "내 정보"]].map(([k, n]) => `<button data-t="${k}" class="${TAB === k ? "on" : ""}" ${TAB === k ? 'aria-current="page"' : ""}>${ICON[k]}${n}</button>`).join("")}
+      ${[["home", "홈"], ["system", "시스템"], ["profit", "수익"], ["settle", "후원"], ["my", "내 정보"]].map(([k, n]) => `<button data-t="${k}" class="${TAB === k ? "on" : ""}" ${TAB === k ? 'aria-current="page"' : ""}>${ICON[k]}${n}</button>`).join("")}
     </nav>`;
   app.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => go(b.dataset.t));
   draw();
@@ -379,7 +379,7 @@ async function vHome(v) {
   v.innerHTML = `
     <div class="brand"><span class="bn">모태솔라</span><span class="bs">모두의 태산같은 선물, 솔라나</span></div>
     ${m.auto_pending ? `<div class="alert blue" role="status"><span>자동매매 <b>이용 승인 요청 완료</b> · 승인되면 알림이 오고, 내 정보에서 OKX를 연결할 수 있어요.</span></div>` : ""}
-    ${m.status !== "ok" ? `<div class="alert red" role="alert">${ICON.warn}<span>미정산 수수료가 있어 자동매매 진입이 멈춰 있어요. <a href="#" id="toSettle">정산하러 가기</a></span></div>` : ""}
+    ${m.status !== "ok" ? `<div class="alert red" role="alert">${ICON.warn}<span>이번 달 후원 확인 전이라 자동매매 진입이 쉬고 있어요. <a href="#" id="toSettle">후원하러 가기</a></span></div>` : ""}
     <div class="seg" role="group" aria-label="받는 방식">
       <button id="mAlert" class="${auto ? "" : "on"}" aria-pressed="${!auto}">알람만 받기</button>
       <button id="mAuto" class="${auto ? "on auto" : ""}" aria-pressed="${auto}">자동매매${auto ? " 켜짐" : m.auto_pending ? " 승인 대기" : !m.auto_ok ? " 🔒" : ""}</button>
@@ -632,13 +632,13 @@ function sheet(html) {
 }
 function openAutoSheet() {
   const m = ME.member;
-  if (ME.dues?.length) { toast("미정산 수수료를 먼저 정산해 주세요", true); return go("settle"); }
+  if (ME.dues?.length) { toast("이번 달 후원을 먼저 확인해 주세요", true); return go("settle"); }
   if (!m.auto_ok) { toast(m.auto_pending ? "관리자 승인을 기다리는 중이에요" : "먼저 내 정보에서 관리자에게 이용 승인을 요청해 주세요", !m.auto_pending); return go("my"); }
   if (!m.okx_signal_set || !m.okx_read_set) { toast("승인됐어요. 내 정보에서 OKX 시그널봇을 연결해 주세요", true); return go("my"); }
   const bg = sheet(`<div class="warnicon">${ICON.warn}</div>
     <h1>자동매매를 켜기 전에 확인하세요</h1>
     <p class="mute" style="margin:0;font-size:13px;line-height:1.55">켜면 내 OKX 시그널봇으로 알람대로 주문이 나갑니다. 세 가지 모두 체크해야 켤 수 있습니다.</p>
-    <label class="box gold"><input type="checkbox" class="ac"><span>매달 <b class="gold">순수익의 15% 수수료</b>를 개발자에게 정산해야 하며, 정산하지 않으면 자동매매가 멈춥니다.</span></label>
+    <label class="box gold"><input type="checkbox" class="ac"><span>매달 1일 마감 후 <b class="gold">후원에 참여한 인원만</b> 자동매매가 다시 가동됩니다.</span></label>
     <label class="box red"><input type="checkbox" class="ac"><span>선물 거래는 <b class="down">투자금 전부를 잃을 수 있으며</b>, 개발자는 급변하는 코인 시장의 <b class="down">손실에 책임지지 않습니다</b>.</span></label>
     <label class="box"><input type="checkbox" class="ac" style="accent-color:var(--blue)"><span>과거 수익률은 백테스트(가상 계산) 결과이며 미래 수익을 보장하지 않습니다.</span></label>
     <p class="hint" style="margin:0">이용 승인을 받은 상태라 체크 후 누르면 바로 켜지고, 다음 진입 신호부터 주문이 나가요.</p>
@@ -652,12 +652,12 @@ function openAutoSheet() {
 function openStopSheet() {
   const f = ME.month?.fee_pending || 0;
   const bg = sheet(`<h1>자동매매를 멈출까요?</h1>
-    <p class="mute" style="margin:0;font-size:13px;line-height:1.6">멈추면 지금까지 수익에 대한 수수료가 정산금으로 잡혀요${f > 0 ? ` (지금 약 <b class="gold num">${fmt(f)} USDT</b>)` : ""}. 정산해야 다시 켤 수 있어요.<br>들고 있는 포지션은 다음 청산 알람이 오면 규칙대로 닫힙니다.</p>
+    <p class="mute" style="margin:0;font-size:13px;line-height:1.6">멈추면 그때까지 기록이 마감돼요${f > 0 ? ` (후원 금액 약 <b class="gold num">${fmt(f)} USDT</b>)` : ""}. 후원에 참여하면 다시 켤 수 있어요.<br>들고 있는 포지션은 다음 청산 알람이 오면 규칙대로 닫힙니다.</p>
     <button class="btn primary" id="yes">멈추기</button><button class="btn ghost" id="no">계속 자동매매</button>`);
   bg.querySelector("#no").onclick = () => bg.remove();
   bg.querySelector("#yes").onclick = e => busy(e.currentTarget, async () => {
     const r = await api("auto_off"); bg.remove(); ME = await api("me");
-    toast(r.fee > 0 ? `멈췄어요. 정산금 ${fmt(r.fee)} USDT` : "멈췄어요. 정산할 수익이 없어요"); draw();
+    toast(r.fee > 0 ? `멈췄어요. 후원 금액 ${fmt(r.fee)} USDT` : "멈췄어요"); draw();
   });
 }
 
@@ -768,49 +768,22 @@ function vSystem(v) {
       <ul>
         <li><b>20배로 하면</b> · 같은 신호에 포지션이 2배 → 손실도 2배. 5분할이 다 들어간 뒤 손절까지 가면 <b>강제 청산 위험</b>이 생겨요.</li>
         <li><b>5배로 하면</b> · 포지션이 절반 → 수익도 절반. 추가 진입 금액이 모자라 계획대로 안 들어갈 수 있어요.</li>
-        <li><b>모두 10배여야</b> · 백테스트·다른 회원과 같은 결과가 나오고, 수익과 수수료가 공정하게 계산돼요.</li>
+        <li><b>모두 10배여야</b> · 백테스트와 같은 결과가 나오고, 모든 참여자가 같은 결과를 얻어요.</li>
       </ul>
       <ol>
         <li><b>봇 포지션을 손으로 건드리지 마세요.</b> 직접 청산·추가하면 신호와 실제 포지션이 어긋나 다음 신호가 엉뚱하게 들어가요.</li>
         <li><b>포지션이 있는 동안</b> 봇을 멈추거나 레버리지를 바꾸지 마세요.</li>
-        <li><b>봇 투자금 = 운용 금액</b>이에요. 늘리거나 줄이면 앱이 반영해요. 출금하면 미정산 상태가 되어 자동매매를 쓸 수 없어요.</li>
-        <li><b>원금 대비 수익</b>에 매달 <b>15% 수수료</b>가 붙어요. 손실이면 수수료가 없어요.</li>
+        <li><b>봇 투자금 = 운용 금액</b>이에요. 늘리거나 줄이면 앱이 반영해요. 출금하면 그 달 기록이 마감돼요.</li>
         <li>코인 선물은 <b>손실이 날 수 있어요.</b> 과거 성과가 미래 수익을 보장하지 않으며, 손실 책임은 본인에게 있어요.</li>
       </ol>
     </section>
     <section class="card sys">
-      <h2>💰 수수료 정산은 이렇게 돼요</h2>
+      <h2>💰 수익률 기록</h2>
       <ol>
-        <li><b>수익 기록 (자동)</b> · 매시간 내 OKX 봇의 손익을 읽어 기록해요. 읽기 전용이라 주문·출금은 할 수 없어요.</li>
-        <li><b>월말 마감 (매달 1일 0시)</b> · <b>원금 대비 수익</b>의 15%가 수수료로 잡혀요. 손실이면 수수료가 없고, 자동매매도 멈추지 않고 계속 돌아가요.</li>
-        <li><b>정산 전까지는 쉬어요</b> · 새 진입(추가 진입 포함)은 멈추고, <b>청산 신호는 계속</b> 가서 들고 있던 포지션은 규칙대로 닫혀요. 마지막 청산을 끝으로 쉬는 상태가 돼요.</li>
-        <li><b>정산하는 법 (정산 탭)</b> · 금액과 개발자 UID 확인 → 내 OKX에서 <b>출금 › USDT › "OKX 사용자"</b>로 정확한 금액 보내기 (수수료 0원) → 문자 인증 → 정산 확인</li>
-        <li><b>정산하면 바로 다시 시작</b> · 블록체인에서 입금이 확인되는 즉시 자동매매가 켜지고 <b>다음 진입 신호부터</b> 들어가요. 예) 1일 마감 → 3일 정산 → 3일 이후 첫 신호부터 매매</li>
-        <li><b>중간에 빼면</b> · 봇을 멈추거나 투자금을 줄이면 그때까지 수익에 대한 수수료가 잡혀요. <b>정산하지 않으면 다시는 자동매매를 쓸 수 없어요.</b></li>
+        <li><b>수익 기록</b></li>
+        <li><b>월말 마감 (매달 1일 0시)</b></li>
+        <li><b>후원금 보내기에 참여한 인원만 시스템 재가동</b></li>
       </ol>
-    </section>
-    <section class="card sys">
-      <h2>📊 수수료</h2>
-      <p>한 달 순수익의 <b>15% 고정</b>이에요. 수익이 얼마든 같은 비율이에요.</p>
-      <table><thead><tr><th>월 순수익</th><th>수수료 (15%)</th></tr></thead><tbody>
-        <tr><td>100 USDT</td><td class="num">15 USDT</td></tr>
-        <tr><td>1,000 USDT</td><td class="num">150 USDT</td></tr>
-        <tr><td>10,000 USDT</td><td class="num">1,500 USDT</td></tr>
-      </tbody></table>
-      <ul>
-        <li>수익과 수수료는 모두 USDT로 계산해요.</li>
-        <li>손실이 난 달은 수수료가 없고, 손실을 회복한 뒤 넘어선 수익부터 다시 계산해요.</li>
-      </ul>
-      <div class="gbox red" style="margin-top:10px;background:rgba(255,93,106,.10);border:1px solid rgba(255,93,106,.4);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.65">
-        <b>⚠️ 정산 규칙: 정확한 금액만 인정</b>
-        <ul style="margin-top:6px">
-          <li><b>실제 수익은 USDT</b>로 계산돼요 (내 OKX 시그널봇 손익 기준).</li>
-          <li><b>수수료도 USDT</b>로, 순수익의 15%를 소수 둘째 자리까지 계산해요. 원화 금액은 이해를 돕는 참고용이에요.</li>
-          <li>정산 탭에 나온 금액과 <b>정확히 같은 금액</b>이 도착해야 정산이 확인되고 자동매매가 다시 가동돼요.</li>
-          <li><b>더 많이 보내도, 덜 보내도 오류</b>가 나요. 이 경우 개발자에게 연락해 입금을 정리한 뒤 정확한 금액으로 다시 보내야 해요.</li>
-          <li>정산은 <b>OKX 내부 이체</b>로 해요: OKX 앱 › 출금 › USDT › <b>"OKX 사용자"</b> › 개발자 UID. <b>수수료 0원</b>이라 보낸 금액 그대로 도착해요.</li>
-        </ul>
-      </div>
     </section>`;
 }
 
@@ -824,10 +797,10 @@ function vProfit(v) {
         <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:8px">
           <div class="row"><span class="mute">시그널봇 투자금</span><span class="num">${fmt(mv.invest)}</span></div>
           <div class="row"><span class="mute">봇 누적 손익</span><span class="num">${sign(mv.total_pnl)}</span></div>
-          <div class="row" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:8px"><b>정산 예정 수수료</b><b class="num gold">${fmt(mv.fee_pending)} USDT</b></div>
+          <div class="row" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:8px"><b>이번 달 후원 금액</b><b class="num gold">${fmt(mv.fee_pending)} USDT</b></div>
         </div>
-        <p class="hint" style="margin:8px 0 0">순수익 = 이번 달 OKX 시그널봇 손익 변화. 투자금을 넣거나 빼도 손익만 셉니다. 수수료는 원금 대비 수익의 15%이고, 손실이면 없습니다.</p>`
-      : `<h2>이번 달 수익</h2><p class="mute" style="font-size:13px;margin:0">내 정보에서 OKX 시그널봇을 연결하면 수익과 정산 금액이 자동으로 계산돼요.</p>`}
+        <p class="hint" style="margin:8px 0 0">순수익 = 이번 달 OKX 시그널봇 손익 변화. 투자금을 넣거나 빼도 손익만 셉니다.</p>`
+      : `<h2>이번 달 수익</h2><p class="mute" style="font-size:13px;margin:0">내 정보에서 OKX 시그널봇을 연결하면 수익과 후원 금액이 자동으로 계산돼요.</p>`}
     </section>
     <section class="card" id="tradeCard"><h2>거래 내역</h2><div class="spin"></div></section>`;
   Promise.all([loadHist(true), loadBtTrades()]).then(([h]) => { if (TAB === "profit") profitHist(h); });
@@ -886,7 +859,7 @@ function lastMonths() { const out = []; const d = new Date(Date.now() + 9 * 3600
 function tTime(ts) { const d = new Date(new Date(ts).getTime() + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; }
 
 function settleGuide(total) {   // 정산 순서 안내 (정산할 금액이 없어도 미리 볼 수 있게)
-  const amt = total > 0 ? `<b class="num" style="color:var(--ink)">${total.toFixed(2)}</b>` : "정산 금액";
+  const amt = total > 0 ? `<b class="num" style="color:var(--ink)">${total.toFixed(2)}</b>` : "후원 금액";
   const ol = 'style="margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--soft);line-height:1.75"';
   return `<section class="card">
       <h2 style="margin:0">OKX 자동매매 시작하기</h2>
@@ -909,14 +882,14 @@ function settleGuide(total) {   // 정산 순서 안내 (정산할 금액이 없
         <li>다 만들면 앱 <b>내 정보</b>에서 시그널봇 연결 상태 확인</li></ol>
     </section>
     <section class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">OKX로 정산하는 순서</h2><span class="sub">수수료 0원 · 즉시</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">OKX로 후원하는 순서</h2><span class="sub">수수료 0원 · 즉시</span></div>
       <div class="addr" style="margin-top:10px"><div class="v"><div class="sub">받는 사람 · 개발자 OKX UID 🔒</div><div class="num">${esc(ME.dev_uid || "설정 전")}</div></div><button class="iconbtn" id="cp" aria-label="UID 복사">${ICON.copy}</button></div>
       ${total > 0 ? `<div class="addr" style="margin-top:8px"><div class="v"><div class="sub">보낼 금액 (정확히)</div><div class="num gold">${total.toFixed(2)} USDT</div></div><button class="iconbtn" id="cpAmt" aria-label="금액 복사">${ICON.copy}</button></div>` : ""}
       <ol style="margin:12px 0 0;padding-left:18px;font-size:12.5px;color:var(--soft);line-height:1.75">
         <li><b>시그널봇 멈추기</b> · 포지션이 없을 때 OKX 앱 › 거래봇 › 내 시그널봇 › <b>중지</b> (봇에 묶인 USDT가 풀려요)</li>
         <li><b>자금 계정으로 옮기기</b> · OKX 앱 › 자산 › <b>이체</b> › <b>트레이딩 → 자금</b> · USDT ${amt} 이상 (출금은 자금 계정에서만 돼요)</li>
         <li><b>개발자에게 보내기</b> · 자산 › <b>출금 › USDT › "OKX 사용자"</b>(내부 이체) › UID 고르고 위 UID 붙여넣기 › 금액 ${amt} 그대로 입력</li>
-        <li><b>앱에서 정산 확인</b> · 아래에서 문자 인증 후 <b>정산 확인 요청</b></li>
+        <li><b>앱에서 확인</b></li>
         <li><b>시그널봇 다시 켜기</b> · 남은 USDT를 <b>자금 → 트레이딩</b>으로 다시 옮기고 시그널봇을 새로 만들어요
           <ul style="margin:4px 0 0;padding-left:16px">
             <li>만드는 방법은 위 <b>"OKX 자동매매 시작하기" 3번</b>과 같아요 (본인 신호 · SOLUSDT · 10배 · SL 4%)</li>
@@ -926,27 +899,27 @@ function settleGuide(total) {   // 정산 순서 안내 (정산할 금액이 없
     </section>`;
 }
 
-/* ---------- 정산 ---------- */
+/* ---------- 후원 ---------- */
 function vSettle(v) {
   const m = ME.member, dues = ME.dues || [], total = dues.reduce((a, d) => a + Number(d.fee), 0);
-  const why = { withdraw: "출금(시그널봇 중지·투자금 감소)이 감지되었습니다.", stopped: "자동매매를 멈췄습니다.", month_end: "이번 달 정산일입니다." }[m.block_reason] || "";
-  v.innerHTML = `<div class="head"><h1>정산</h1></div>
-    ${dues.length ? `${m.block_reason === "withdraw" ? `<div class="alert red" role="alert">${ICON.warn}<span>${why} 미정산 수수료를 정산하지 않으면 <b class="down">앞으로 자동매매를 이용할 수 없습니다.</b></span></div>` : ""}
+  const why = { withdraw: "출금(시그널봇 중지·투자금 감소)이 감지되었습니다.", stopped: "자동매매를 멈췄습니다.", month_end: "이번 달 마감일입니다." }[m.block_reason] || "";
+  v.innerHTML = `<div class="head"><h1>후원</h1></div>
+    ${dues.length ? `${m.block_reason === "withdraw" ? `<div class="alert red" role="alert">${ICON.warn}<span>${why} 후원이 확인되면 <b>다시 켤 수 있어요.</b></span></div>` : ""}
     <section class="card">
-      <div class="sub">미정산 수수료${why && m.block_reason !== "withdraw" ? " · " + esc(why) : ""}</div>
+      <div class="sub">이번 달 후원 금액${why && m.block_reason !== "withdraw" ? " · " + esc(why) : ""}</div>
       <div class="big num gold" style="margin-top:6px">${fmt(total)} <span style="font-size:15px;color:var(--mute);font-weight:600">USDT</span></div>
       ${dues.map(d => `<div class="row"><span class="mute">${esc(d.label)} · 수익 ${fmt(d.profit)}</span><span class="num">${fmt(d.fee)}</span></div>`).join("")}
-      <div class="sub" style="margin-top:6px">자동매매 진입 멈춤 · 정산이 확인되면 ${m.mode === "auto" ? "자동으로 다시 켜짐" : "다시 켤 수 있음"}</div>
+      <div class="sub" style="margin-top:6px">자동매매 진입 멈춤 · 후원이 확인되면 ${m.mode === "auto" ? "자동으로 다시 켜짐" : "다시 켤 수 있음"}</div>
     </section>
-    <div class="alert red" role="alert">${ICON.warn}<span><b>정확히 ${total.toFixed(2)} USDT</b>가 도착해야 정산돼요. <b>더 많아도, 적어도 오류</b>가 나고 자동매매가 다시 켜지지 않아요. 수익과 수수료는 모두 USDT로 계산돼요.</span></div>
+    <div class="alert red" role="alert">${ICON.warn}<span><b>정확히 ${total.toFixed(2)} USDT</b>를 보내야 자동으로 확인돼요.</span></div>
     ${settleGuide(total)}
     <section class="card" style="display:flex;flex-direction:column;gap:10px">
       <div class="field"><label for="tx">출금 ID <span class="sub">(보통은 비워 두세요 · 같은 금액이 여러 건이라고 나올 때만)</span></label><input id="tx" placeholder="OKX 출금 내역의 출금 ID" autocomplete="off"></div>
       <button class="btn line" id="sms">문자 인증번호 받기 (${esc(m.phone)})</button>
       <div class="field"><label for="cd">문자 인증번호</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
-      <button class="btn gold" id="ok">정산 확인 요청</button>
+      <button class="btn gold" id="ok">후원 확인 요청</button>
     </section>`
-    : `${settleGuide(0)}<section class="card"><h2>정산할 금액이 없어요</h2><p class="mute" style="font-size:13px;margin:0">한 달이 끝나거나 자동매매를 멈추면 순수익에 대한 수수료(15%)가 여기에 표시돼요.${ME.month ? ` 지금까지 정산 예정 금액은 <b class="gold num">${fmt(ME.month.fee_pending)} USDT</b>입니다.` : ""}</p></section>`}`;
+    : `${settleGuide(0)}<section class="card"><h2 style="margin:0">확인된 금액이 없어요</h2></section>`}`;
   document.getElementById("cp").onclick = () => navigator.clipboard.writeText(ME.dev_uid || "").then(() => toast("UID를 복사했어요"));
   const ca = document.getElementById("cpAmt"); if (ca) ca.onclick = () => navigator.clipboard.writeText(total.toFixed(2)).then(() => toast(total.toFixed(2) + " 복사했어요"));
   if (!dues.length) return;
@@ -954,7 +927,7 @@ function vSettle(v) {
   document.getElementById("ok").onclick = e => busy(e.currentTarget, async () => {
     const v = document.getElementById("tx").value.trim();
     const r = await api("settle", { ...( /^[0-9a-fA-F]{64}$/.test(v) ? { txid: v } : { wdId: v }), code: document.getElementById("cd").value });
-    ME = await api("me"); toast(`${fmt(r.paid)} USDT 정산 확인! ${r.auto_resumed ? "자동매매가 다시 켜졌어요" : ""}`); draw();
+    ME = await api("me"); toast(`${fmt(r.paid)} USDT 후원 확인! ${r.auto_resumed ? "자동매매가 다시 켜졌어요" : ""}`); draw();
   });
 }
 
@@ -1080,13 +1053,13 @@ async function vAdmin(v) {
     return;
   }
   const d = ADMIN.data; if (!d) { v.innerHTML = '<div class="spin"></div>'; return; }
-  const tabs = [["req", `신청 ${d.stats.requests || 0}`], ["wait", "미정산"], ["all", "전체 회원"], ["paid", "입금"]];
+  const tabs = [["req", `신청 ${d.stats.requests || 0}`], ["wait", "후원 대기"], ["all", "전체 회원"], ["paid", "입금"]];
   v.innerHTML = `<div class="head"><div><h1>회원정보</h1><div class="sub">개발자 전용 · 30분 뒤 자동 잠금</div></div><button class="btn line" id="lock" style="width:auto;padding:0 14px">잠그기</button></div>
     <section style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
       <div class="stat"><div class="k">전체 회원</div><div class="v num">${d.stats.members}</div></div>
       <div class="stat"><div class="k">자동매매 중</div><div class="v num up">${d.stats.auto}</div></div>
-      <div class="stat" style="border-color:rgba(245,185,74,.45)"><div class="k">미정산 대기</div><div class="v num gold">${d.stats.waiting}</div></div>
-      <div class="stat"><div class="k">이번 달 수수료 입금</div><div class="v num">${fmt(d.stats.month_paid)} <span class="sub">USDT</span></div></div>
+      <div class="stat" style="border-color:rgba(245,185,74,.45)"><div class="k">후원 대기</div><div class="v num gold">${d.stats.waiting}</div></div>
+      <div class="stat"><div class="k">이번 달 후원 입금</div><div class="v num">${fmt(d.stats.month_paid)} <span class="sub">USDT</span></div></div>
     </section>
     <div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${tabs.map(([k, n]) => `<button data-a="${k}" class="${ADMIN_TAB === k ? "on" : ""}">${n}</button>`).join("")}</div>
     <div id="alist" style="display:flex;flex-direction:column;gap:8px"></div>`;
@@ -1094,21 +1067,21 @@ async function vAdmin(v) {
   v.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { ADMIN_TAB = b.dataset.a; draw(); });
   const L = v.querySelector("#alist");
   const call = ph => ph ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px"><a class="btn line" href="tel:${esc(ph)}" style="text-decoration:none">전화</a><a class="btn line" href="sms:${esc(ph)}" style="text-decoration:none">문자</a></div>` : "";
-  const why = { withdraw: "출금 감지", stopped: "자동매매 중지", month_end: "월말 정산" };
+  const why = { withdraw: "출금 감지", stopped: "자동매매 중지", month_end: "월말 마감" };
   const decide = async (id, decision, btn) => busy(btn, async () => {
-    if (decision === "stop" && !confirm("이 회원의 자동매매를 끌까요? 지금까지 수익에 대한 수수료가 정산금으로 잡힙니다")) return;
+    if (decision === "stop" && !confirm("이 회원의 자동매매를 끌까요? 그때까지 기록이 마감되고 후원 금액이 잡힙니다")) return;
     await api("admin_decide", { tok: ADMIN.tok, id, decision });
     toast(decision === "approve" ? "승인했어요 · 회원이 OKX를 연결할 수 있어요" : decision === "reject" ? "보류했어요" : "자동매매를 껐어요");
     await loadAdmin();
   });
   if (ADMIN_TAB === "req") {
-    L.innerHTML = d.requests.length ? d.requests.map(r => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${esc(r.name)}</b><div class="sub">${esc(r.email)}</div><div class="sub num">${esc(r.phone)}</div></div><div class="sub" style="text-align:right">${kstTime(r.at)} 신청${r.status !== "ok" ? '<br><span class="down">미정산 있음</span>' : ""}</div></div>
+    L.innerHTML = d.requests.length ? d.requests.map(r => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${esc(r.name)}</b><div class="sub">${esc(r.email)}</div><div class="sub num">${esc(r.phone)}</div></div><div class="sub" style="text-align:right">${kstTime(r.at)} 신청${r.status !== "ok" ? '<br><span class="down">후원 대기</span>' : ""}</div></div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px"><button class="btn" data-ap="${esc(r.id)}" style="height:44px;background:var(--up);color:#04140C">승인</button><button class="btn line" data-rj="${esc(r.id)}">보류</button></div>${call(r.phone)}</div>`).join("") : '<p class="mute">자동매매 신청이 없어요.</p>';
     L.querySelectorAll("[data-ap]").forEach(b => b.onclick = () => decide(b.dataset.ap, "approve", b));
     L.querySelectorAll("[data-rj]").forEach(b => b.onclick = () => decide(b.dataset.rj, "reject", b));
   }
-  if (ADMIN_TAB === "wait") L.innerHTML = d.waiting.length ? d.waiting.map(w => `<div class="card"><div style="display:flex;justify-content:space-between"><div><b>${esc(w.name)}</b><div class="sub num">${esc(w.phone)}</div></div><div style="text-align:right"><b class="num gold">${fmt(w.fee)} USDT</b><div class="sub down">${esc(why[w.reason] || "")} · ${w.days}일째</div></div></div>${call(w.phone)}</div>`).join("") : '<p class="mute">미정산 회원이 없어요.</p>';
-  if (ADMIN_TAB === "all") L.innerHTML = d.members.map(m => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${esc(m.name)}</b><div class="sub">${esc(m.email)}</div><div class="sub num">${esc(m.phone)}</div></div><div style="text-align:right"><span class="pill ${m.mode === "auto" ? "up up" : "flat"}">${m.mode === "auto" ? "자동매매" : "알람만"}</span><div class="sub" style="margin-top:6px">${m.status === "ok" ? "" : "미정산"}</div></div></div>${call(m.phone)}${m.mode === "auto" ? `<button class="btn ghost" data-st="${esc(m.id)}" style="margin-top:4px">이 회원 자동매매 끄기</button>` : ""}</div>`).join("");
+  if (ADMIN_TAB === "wait") L.innerHTML = d.waiting.length ? d.waiting.map(w => `<div class="card"><div style="display:flex;justify-content:space-between"><div><b>${esc(w.name)}</b><div class="sub num">${esc(w.phone)}</div></div><div style="text-align:right"><b class="num gold">${fmt(w.fee)} USDT</b><div class="sub down">${esc(why[w.reason] || "")} · ${w.days}일째</div></div></div>${call(w.phone)}</div>`).join("") : '<p class="mute">후원 대기 회원이 없어요.</p>';
+  if (ADMIN_TAB === "all") L.innerHTML = d.members.map(m => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${esc(m.name)}</b><div class="sub">${esc(m.email)}</div><div class="sub num">${esc(m.phone)}</div></div><div style="text-align:right"><span class="pill ${m.mode === "auto" ? "up up" : "flat"}">${m.mode === "auto" ? "자동매매" : "알람만"}</span><div class="sub" style="margin-top:6px">${m.status === "ok" ? "" : "후원 대기"}</div></div></div>${call(m.phone)}${m.mode === "auto" ? `<button class="btn ghost" data-st="${esc(m.id)}" style="margin-top:4px">이 회원 자동매매 끄기</button>` : ""}</div>`).join("");
   L.querySelectorAll("[data-st]").forEach(b => b.onclick = () => decide(b.dataset.st, "stop", b));
   if (ADMIN_TAB === "paid") L.innerHTML = d.paid.length ? d.paid.map(p => `<div class="alert green"><span style="flex:1"><b>${esc(p.name)}</b> · ${esc(p.label)}<br><span class="sub num">${kstTime(p.at)} · ${esc(String(p.txid).slice(0, 10))}…</span></span><b class="num">${fmt(p.amount)}</b></div>`).join("") : '<p class="mute">최근 60일 입금이 없어요.</p>';
 }
