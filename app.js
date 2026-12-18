@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "100";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "101";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -887,7 +887,28 @@ function tTime(ts) { const d = new Date(new Date(ts).getTime() + 9 * 3600e3); re
 
 function settleGuide(total) {   // 정산 순서 안내 (정산할 금액이 없어도 미리 볼 수 있게)
   const amt = total > 0 ? `<b class="num" style="color:var(--ink)">${total.toFixed(2)}</b>` : "정산 금액";
+  const ol = 'style="margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--soft);line-height:1.75"';
   return `<section class="card">
+      <h2 style="margin:0">OKX 자동매매 시작하기</h2>
+      <div class="alert blue" role="note" style="margin-top:10px"><span>OKX 자동매매는 <b>최소 70 USDT 이상</b>부터 할 수 있어요. 그보다 적으면 주문이 너무 작아 체결되지 않아요.</span></div>
+      <p class="sub" style="margin:12px 0 0"><b>1. 업비트 → OKX로 USDT 보내기</b></p>
+      <ol ${ol}>
+        <li>OKX 앱 하단 <b>Assets</b> → 상단 <b>Deposit</b> → <b>USDT</b> → 네트워크 <b>Tron (TRC20)</b> → <b>Address 복사</b></li>
+        <li>업비트 → <b>USDT 출금</b> → 출금 네트워크 <b>Tron (TRC20)</b> (OKX와 꼭 같게) → 받는 곳 <b>OKX</b> → 받는 사람 주소에 붙여넣기</li>
+        <li><b>카카오 인증</b> 후 출금 · 처음엔 <b>소액으로 먼저</b> 보내 보세요</li></ol>
+      <p class="sub" style="margin:12px 0 0"><b>2. 거래 계정으로 옮기기</b></p>
+      <ol ${ol}>
+        <li>하단 <b>Assets</b> → 상단 <b>Transfer</b> → <b>Funding → Trading</b>으로 USDT 보내기</li></ol>
+      <p class="sub" style="margin:12px 0 0"><b>3. 시그널봇 만들기</b></p>
+      <ol ${ol}>
+        <li>하단 <b>Trade</b> → <b>Bots &amp; Copy</b> → <b>본인 봇</b> → <b>Create bot</b></li>
+        <li><b>Select signal:</b> <b>본인 신호</b> 선택</li>
+        <li><b>Trading pairs:</b> 기본 <b>BTC 삭제</b> → <b>SOL</b> 검색 → <b>SOLUSDT Perpetual</b> 선택</li>
+        <li>레버리지 <b>10x</b> · Amount(투자금) 입력 (70 USDT 이상)</li>
+        <li><b>Advanced settings → TP/SL:</b> 기준 <b>Price%</b> · Take profit <b>비움</b> · Stop loss <b>4</b> → <b>Confirm</b></li>
+        <li>다 만들면 앱 <b>내 정보</b>에서 시그널봇 연결 상태 확인</li></ol>
+    </section>
+    <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">OKX로 정산하는 순서</h2><span class="sub">수수료 0원 · 즉시</span></div>
       <div class="addr" style="margin-top:10px"><div class="v"><div class="sub">받는 사람 · 개발자 OKX UID 🔒</div><div class="num">${esc(ME.dev_uid || "설정 전")}</div></div><button class="iconbtn" id="cp" aria-label="UID 복사">${ICON.copy}</button></div>
       ${total > 0 ? `<div class="addr" style="margin-top:8px"><div class="v"><div class="sub">보낼 금액 (정확히)</div><div class="num gold">${total.toFixed(2)} USDT</div></div><button class="iconbtn" id="cpAmt" aria-label="금액 복사">${ICON.copy}</button></div>` : ""}
@@ -898,10 +919,7 @@ function settleGuide(total) {   // 정산 순서 안내 (정산할 금액이 없
         <li><b>앱에서 정산 확인</b> · 아래에서 문자 인증 후 <b>정산 확인 요청</b></li>
         <li><b>시그널봇 다시 켜기</b> · 남은 USDT를 <b>자금 → 트레이딩</b>으로 다시 옮기고 시그널봇을 새로 만들어요
           <ul style="margin:4px 0 0;padding-left:16px">
-            <li>신호: 전에 쓰던 <b>같은 신호</b> 선택</li>
-            <li>종목: <b>SOLUSDT.P</b>(SOL 무기한) 검색해서 추가 · 기본으로 들어간 <b>BTC는 삭제</b></li>
-            <li>레버리지: <b>10배</b></li>
-            <li>손절(SL): <b>가격 기준 4%</b> (수익률 기준 칸이면 <b>40%</b>) · 비상용이라 평소엔 안 걸려요 · 예상 손절가가 진입가보다 약 4% 바깥인지 확인</li>
+            <li>만드는 방법은 위 <b>"OKX 자동매매 시작하기" 3번</b>과 같아요 (본인 신호 · SOLUSDT · 10배 · SL 4%)</li>
             <li>다 만들면 앱 <b>내 정보</b>에서 시그널봇 연결 상태 확인</li>
           </ul></li></ol>
       <p class="hint" style="margin:8px 0 0">"온체인 출금"이 아니라 꼭 <b>OKX 사용자</b>로 보내세요. 블록체인 주소로 보내면 수수료가 빠져 금액이 달라질 수 있어요.</p>
