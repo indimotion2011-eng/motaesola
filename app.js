@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "97";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "98";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -255,7 +255,7 @@ function curPos() {   // 서버 포지션이 없으면, 알람 연결 전부터 
 }
 function finishOpen(bt) {   // 과거 기록에서 '보유 중'이던 포지션 → 이후 실제 알람(추매·청산)을 이어 붙여 마무리
   const t = { ...bt, steps: [...bt.steps] }, t0 = new Date(bt.open_ts).getTime();
-  const evs = (HIST?.events || []).filter(e => new Date(e.ts).getTime() > t0).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  const evs = allEvents().filter(e => new Date(e.ts).getTime() > t0).sort((a, b) => new Date(a.ts) - new Date(b.ts));
   const same = bt.dir === 1 ? "LONG" : "SHORT";
   let left = 1, real = 0, exVal = 0, exQ = 0, avg = t.avg, mf = t.mfrac || 0;
   for (const e of evs) {
@@ -294,7 +294,7 @@ function allTrades() {   // 백테스트 거래(트뷰) + 그 뒤의 실제 알�
   const live = (HIST?.trades || []).filter(t => new Date(t.open_ts).getTime() > btEnd).map(t => ({ ...t, live: true }));
   const bt = btc.filter(t => new Date(t.close_ts || t.open_ts).getTime() <= btEnd);
   // 서버에 실제 보유가 없으면: 트뷰 백테스트에서 지금 들고 있는 포지션을 '진행 중'으로 보여줌
-  const btOpen = liveOpen ? [] : (BTT || []).filter(t => t.open && new Date(t.open_ts).getTime() > btEnd && !live.some(l => new Date(l.open_ts).getTime() >= new Date(t.open_ts).getTime()));
+  const btOpen = liveOpen ? [] : (BTT || []).filter(t => t.open && new Date(t.open_ts).getTime() > btEnd && !live.some(l => new Date(l.open_ts).getTime() >= new Date(t.open_ts).getTime())).map(finishOpen);   // 그 뒤 실제 알람(추매·익절·청산)이 오면 이어 붙여서 마무리
   const out = [...live, ...btOpen, ...bt].sort((x, y) => new Date(y.open_ts) - new Date(x.open_ts));
   out.btEnd = btEnd;
   return out;
