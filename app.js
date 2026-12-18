@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "101";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "102";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -409,7 +409,7 @@ async function vHome(v) {
     <p class="hint">차트 선은 받은 알람으로 계산한 참고값이에요. 실제 손절·익절은 전략 규칙대로 알람이 옵니다.</p>`;
   document.getElementById("toSettle")?.addEventListener("click", e => { e.preventDefault(); go("settle"); });
   let evShown = 30;
-  const evRow = e => `<div class="ev"><span class="ic ${e.cls}">${e.tag}</span><div class="t"><b>${esc(e.t)}</b><span class="num">${e.price ? Number(e.price).toFixed(2) : ""}${e.bt ? " · 트뷰 백테스트 기준 (실제 알람 아님)" : e.action.startsWith("ENTER") ? " · 잔고 " + Math.round(e.amount) + "% × 10배 (약 " + Math.round(e.amount) * 10 + "%)" : ""}</span></div><span class="num sub">${kstTime(e.ts)}</span></div>`;
+  const evRow = e => `<div class="ev"><span class="ic ${e.cls}">${e.tag}</span><div class="t"><b>${esc(e.t)}</b><span class="num">${e.price ? Number(e.price).toFixed(2) : ""}${e.bt ? " · 트뷰 백테스트 기준 (실제 알람 아님)" : e.action.startsWith("ENTER") ? " · 잔고 " + Math.round(e.amount) + "% 사용" : ""}</span></div><span class="num sub">${kstTime(e.ts)}</span></div>`;
   const drawEv = () => {
     const box = document.getElementById("evList"); if (!box) return;
     box.innerHTML = evAll.length ? evAll.slice(0, evShown).map(evRow).join("") + (evAll.length > evShown ? '<button class="btn ghost" id="evMore">더 보기</button>' : "") : '<p class="mute" style="font-size:13px">아직 받은 알람이 없어요.</p>';
