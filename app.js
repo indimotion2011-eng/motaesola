@@ -239,7 +239,7 @@ async function loadHist(force) {   // 거래 내역·월별 수익·차트용 �
   try { HIST = await api("history"); HIST_AT = Date.now(); } catch { /* 다음에 */ }
   return HIST;
 }
-window.APP_V = "99";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
+window.APP_V = "100";   // 과거 거래 기록 파일을 바꾸면 이 숫자도 올리기
 let BTT = null;   // 과거 거래 기록 (트뷰 백테스트 거래목록에서 만든 파일)
 async function loadBtTrades() {
   if (BTT) return BTT;
@@ -853,7 +853,7 @@ function profitHist(h) {
   let shown = 30;
   const row = t => {
     const side = (t.dir === 1 ? '<span class="pill up">롱</span>' : '<span class="pill down">숏</span>') + (t.live ? '<span class="btag">실제</span>' : '');
-    const res = t.open ? '<b class="blue">진행 중</b>' : `<b class="num ${t.acct >= 0 ? "up" : "down"}">${t.acct >= 0 ? "+" : ""}${t.acct.toFixed(2)}%</b><span class="num ${t.acct >= 0 ? "up" : "down"}" style="font-size:12px">${sign(usd(t))} USDT</span>`;
+    const res = t.open ? '<b class="blue">진행 중</b>' : `<b class="num ${t.acct >= 0 ? "up" : "down"}">${t.acct >= 0 ? "+" : ""}${t.acct.toFixed(2)}%</b><span class="num ${t.acct >= 0 ? "up" : "down"}" style="font-size:12px">${sign(usd(t))} USDT</span>${t.pct != null && t.pct !== 0 ? `<span class="num sub" style="font-size:11px">가격 ${t.pct >= 0 ? "+" : ""}${t.pct.toFixed(2)}% · 크기 ${Math.abs(t.acct / t.pct).toFixed(2)}배</span>` : ""}`;
     const S = t.dir === 1 ? "Long" : "Short";
     let nIn = 0;
     const stepRows = (t.steps || []).map(st => {
