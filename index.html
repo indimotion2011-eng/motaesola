@@ -27,9 +27,21 @@
 <link rel="stylesheet" href="style.css?v=105">
 </head>
 <body>
-<div id="app"><div class="spin" aria-label="불러오는 중"></div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=105"></script>
-<script src="app.js?v=105"></script>
+<style>
+  html,body{margin:0;height:100%;background:#0A0D12;color:#E8ECF2;font-family:"Noto Sans KR",Inter,system-ui,sans-serif}
+  .mt{min-height:100%;display:flex;align-items:center;justify-content:center;padding:32px 20px;box-sizing:border-box}
+  .card{max-width:360px;width:100%;text-align:center;background:#121721;border:1px solid #1F2733;border-radius:20px;padding:36px 24px}
+  .ic{width:64px;height:64px;border-radius:16px;margin:0 auto 20px;display:block}
+  h1{font-size:22px;margin:0 0 12px;font-weight:700}
+  p{font-size:15px;line-height:1.6;color:#9AA4B2;margin:0 0 8px}
+  .tag{display:inline-block;margin-top:16px;font-size:13px;color:#F5B942;border:1px solid #3A3220;background:#1E1A10;border-radius:999px;padding:6px 14px}
+</style>
+<div class="mt"><div class="card">
+  <img class="ic" src="icons/icon-192.png" alt="모태솔라">
+  <h1>지금 점검 중이에요</h1>
+  <p>더 안정적으로 쓰실 수 있도록 앱을 점검하고 있어요.</p>
+  <p>점검하는 동안 차트와 화면은 멈춰 있어요.</p>
+  <span class="tag">점검이 끝나면 다시 열려요</span>
+</div></div>
 </body>
 </html>
